@@ -1,1 +1,101 @@
-{}
+{
+  "basic.asm": {
+    "cycles": 7,
+    "stalls": 0,
+    "forwards": 2,
+    "registers": {
+      "R1": 10,
+      "R2": 20,
+      "R3": 30
+    },
+    "memory": {}
+  },
+  "independent.asm": {
+    "cycles": 9,
+    "stalls": 0,
+    "forwards": 0,
+    "registers": {
+      "R1": 1,
+      "R2": 2,
+      "R3": 3,
+      "R4": 4,
+      "R5": 5
+    },
+    "memory": {}
+  },
+  "arithmetic.asm": {
+    "cycles": 10,
+    "stalls": 0,
+    "forwards": 3,
+    "registers": {
+      "R1": 12,
+      "R2": 10,
+      "R3": 22,
+      "R4": 2,
+      "R5": 8,
+      "R6": 14
+    },
+    "memory": {}
+  },
+  "memory.asm": {
+    "cycles": 8,
+    "stalls": 0,
+    "forwards": 3,
+    "registers": {
+      "R1": 100,
+      "R2": 8,
+      "R3": 100
+    },
+    "memory": {
+      "8": 100
+    }
+  },
+  "load_use.asm": {
+    "cycles": 9,
+    "stalls": 1,
+    "forwards": 2,
+    "registers": {
+      "R1": 40,
+      "R2": 40,
+      "R3": 40
+    },
+    "memory": {
+      "0": 40
+    }
+  },
+  "forwarding.asm": {
+    "cycles": 8,
+    "stalls": 0,
+    "forwards": 3,
+    "registers": {
+      "R1": 1,
+      "R2": 2,
+      "R3": 4,
+      "R4": 8
+    },
+    "memory": {}
+  },
+  "nop_and_r0.asm": {
+    "cycles": 8,
+    "stalls": 0,
+    "forwards": 0,
+    "registers": {
+      "R2": 7
+    },
+    "memory": {}
+  },
+  "error_unsupported_opcode.asm": {
+    "error": {
+      "line": 2,
+      "type": "parse",
+      "message": "Unsupported instruction: MULT"
+    }
+  },
+  "error_memory_alignment.asm": {
+    "error": {
+      "line": 2,
+      "type": "simulation",
+      "message": "Unaligned memory address"
+    }
+  }
+}
