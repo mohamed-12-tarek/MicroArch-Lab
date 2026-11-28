@@ -4,6 +4,7 @@
 
 import pytest
 
+from app.core.instruction import Instruction
 from app.core.hazard_unit import (
     detect_hazard,
     resolve_forwarding
@@ -203,3 +204,23 @@ def test_lw_in_ex_does_not_cause_hazard_when_id_is_none():
     lw = MockInstruction("LW", 0, ["R0"], "R2")
 
     assert detect_hazard(None, lw) == (False, None)
+
+
+def test_hazard_with_real_instruction_class():
+    lw = Instruction(
+        opcode="LW",
+        rd="R2",
+        rs1="R0",
+        immediate=0,
+        instruction_id=0
+    )
+
+    add = Instruction(
+        opcode="ADD",
+        rd="R3",
+        rs1="R2",
+        rs2="R1",
+        instruction_id=1
+    )
+
+    assert detect_hazard(add, lw)[0] is True
