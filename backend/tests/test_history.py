@@ -27,10 +27,10 @@ class MockProcessor:
         }
 
 
-def make_stage(instruction=None, stall=False):
+def make_stage(instruction=None, stalled=False):
     return SimpleNamespace(
         instruction=instruction,
-        stall=stall,
+        stalled=stalled,
     )
 
 
@@ -76,13 +76,13 @@ def test_record_creates_correct_snapshot_structure():
     assert snapshot["stages"]["IF"] == {
         "instruction_id": 0,
         "text": "ADD R1, R2, R3",
-        "stall": False,
+        "stalled": False,
     }
 
     assert snapshot["forwards"] == []
     assert len(snapshot["registers"]) == 32
     assert snapshot["memory"] == {}
-    assert snapshot["completed_instructions"] == 0
+    assert snapshot["completed"] == 0
 
 
 
@@ -96,7 +96,7 @@ def test_record_captures_all_pipeline_stages_and_stall():
         ),
         id_stage=make_stage(
             MockInstruction(1, "SUB R4, R5, R6"),
-            stall=True,
+            stalled=True,
         ),
         ex_stage=make_stage(
             MockInstruction(2, "ADDI R7, R8, 10")
@@ -113,12 +113,12 @@ def test_record_captures_all_pipeline_stages_and_stall():
 
     assert snapshot["stages"]["IF"]["instruction_id"] == 0
     assert snapshot["stages"]["ID"]["instruction_id"] == 1
-    assert snapshot["stages"]["ID"]["stall"] is True
+    assert snapshot["stages"]["ID"]["stalled"] is True
     assert snapshot["stages"]["EX"]["instruction_id"] == 2
     assert snapshot["stages"]["MEM"]["instruction_id"] == 3
     assert snapshot["stages"]["WB"]["instruction_id"] == 4
 
-    assert snapshot["completed_instructions"] == 1
+    assert snapshot["completed"] == 1
 
 
 def test_completed_instruction_count_increases_when_instruction_reaches_wb():
@@ -143,9 +143,9 @@ def test_completed_instruction_count_increases_when_instruction_reaches_wb():
     second = history.record(second_state, processor)
     third = history.record(third_state, processor)
 
-    assert first["completed_instructions"] == 1
-    assert second["completed_instructions"] == 2
-    assert third["completed_instructions"] == 2
+    assert first["completed"] == 1
+    assert second["completed"] == 2
+    assert third["completed"] == 2
 
     assert history.total_cycles() == 3
 
@@ -188,6 +188,7 @@ def test_forwards_is_always_present_when_empty():
 
     assert "forwards" in snapshot
     assert snapshot["forwards"] == []
+    assert snapshot["stall"] is None
 
 
 
@@ -278,3 +279,22 @@ def test_get_history_returns_independent_copy():
 
     assert original_history[0]["registers"]["R1"] == 0
     assert original_history[0]["forwards"] == []
+
+def test_record_captures_top_level_stall():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    state = make_state()
+    state.stall = {
+        "instruction_id": 2,
+        "register": "R2",
+        "reason": "Load-use hazard on R2",
+    }
+
+    snapshot = history.record(state, processor)
+
+    assert snapshot["stall"] == {
+        "instruction_id": 2,
+        "register": "R2",
+        "reason": "Load-use hazard on R2",
+    }

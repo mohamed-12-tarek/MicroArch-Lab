@@ -27,12 +27,11 @@ class SimulationHistory:
         """Read a field from either an object or a dictionary."""
         if isinstance(obj, dict):
             return obj.get(name, default)
-
         return getattr(obj, name, default)
 
     @classmethod
     def _snapshot_stage(cls, stage_slot):
-        """Extract the instruction information from one pipeline stage."""
+        """Extract instruction information from one pipeline stage."""
         if stage_slot is None:
             return None
 
@@ -41,31 +40,67 @@ class SimulationHistory:
         if instruction is None:
             return None
 
-        instruction_id = cls._get_value(
-            instruction, "instruction_id"
-        )
-        instruction_text = cls._get_value(instruction, "text", "")
+        return {
+            "instruction_id": cls._get_value(
+                instruction, "instruction_id"
+            ),
+            "text": cls._get_value(instruction, "text", ""),
+            "stalled": bool(
+                cls._get_value(
+                    stage_slot,
+                    "stalled",
+                    cls._get_value(stage_slot, "stall", False),
+                )
+            ),
+        }
+
+    @classmethod
+    def _snapshot_stall(cls, state):
+        """Normalize the cycle's stall information."""
+        stall = cls._get_value(state, "stall")
+
+        if stall is None or stall is False:
+            return None
+
+        if isinstance(stall, str):
+            return {
+                "instruction_id": None,
+                "register": None,
+                "reason": stall,
+            }
+
+        instruction = cls._get_value(stall, "instruction")
+        instruction_id = cls._get_value(stall, "instruction_id")
+
+        if instruction_id is None and instruction is not None:
+            instruction_id = cls._get_value(
+                instruction, "instruction_id"
+            )
 
         return {
             "instruction_id": instruction_id,
-            "text": instruction_text,
-            "stall": bool(cls._get_value(stage_slot, "stall", False)),
+            "register": cls._get_value(
+                stall,
+                "register",
+                cls._get_value(stall, "register_name"),
+            ),
+            "reason": cls._get_value(
+                stall,
+                "reason",
+                cls._get_value(stall, "message", ""),
+            ),
         }
 
     def record(self, state, processor):
-        """
-        Record one cycle.
-
-        The saved snapshot is independent of the current pipeline state
-        and processor state.
-        """
+        """Record one independent snapshot of a simulation cycle."""
         cycle_number = len(self.history) + 1
 
-        stages = {}
-
-        for stage_name, state_field in self.STAGE_FIELDS.items():
-            stage_slot = self._get_value(state, state_field)
-            stages[stage_name] = self._snapshot_stage(stage_slot)
+        stages = {
+            stage_name: self._snapshot_stage(
+                self._get_value(state, state_field)
+            )
+            for stage_name, state_field in self.STAGE_FIELDS.items()
+        }
 
         # Count an instruction when it reaches WB.
         wb_stage = self._get_value(state, "wb_stage")
@@ -74,7 +109,6 @@ class SimulationHistory:
         if wb_instruction is not None:
             self.completed_instructions += 1
 
-        # M3's agreed snapshot interface.
         processor_snapshot = processor.snapshot()
 
         snapshot = {
@@ -85,7 +119,8 @@ class SimulationHistory:
             ),
             "registers": deepcopy(processor_snapshot["registers"]),
             "memory": deepcopy(processor_snapshot["memory"]),
-            "completed_instructions": self.completed_instructions,
+            "completed": self.completed_instructions,
+            "stall": deepcopy(self._snapshot_stall(state)),
         }
 
         self.history.append(snapshot)
@@ -93,7 +128,7 @@ class SimulationHistory:
         return deepcopy(snapshot)
 
     def get_history(self):
-        """Return a copy of all recorded cycle snapshots."""
+        """Return an independent copy of all recorded snapshots."""
         return deepcopy(self.history)
 
     def total_cycles(self):
