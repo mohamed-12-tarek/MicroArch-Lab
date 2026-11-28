@@ -2,6 +2,8 @@
 # History tests
 
 from types import SimpleNamespace
+from app.simulator.pipeline_state import PipelineState, StageSlot
+from app.core.instruction import Instruction
 
 from app.simulator.history import SimulationHistory
 
@@ -298,3 +300,163 @@ def test_record_captures_top_level_stall():
         "register": "R2",
         "reason": "Load-use hazard on R2",
     }
+
+
+# ---------------- Real M4 PipelineState integration ----------------
+
+def test_history_records_real_pipeline_state_stages():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    instruction = Instruction(
+        opcode="ADD",
+        rd="R3",
+        rs1="R1",
+        rs2="R2",
+        line_number=1,
+        raw="ADD R3, R1, R2",
+        instruction_id=0,
+    )
+
+    state = PipelineState(
+        IF=StageSlot(instruction=instruction),
+    )
+
+    snapshot = history.record(state, processor)
+
+    assert snapshot["stages"]["IF"] == {
+        "instruction_id": 0,
+        "text": "ADD R3, R1, R2",
+        "stalled": False,
+    }
+
+    assert snapshot["stages"]["ID"] is None
+    assert snapshot["stages"]["EX"] is None
+    assert snapshot["stages"]["MEM"] is None
+    assert snapshot["stages"]["WB"] is None
+
+
+def test_history_counts_instruction_in_real_wb_stage():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    instruction = Instruction(
+        opcode="ADD",
+        rd="R3",
+        rs1="R1",
+        rs2="R2",
+        line_number=1,
+        raw="ADD R3, R1, R2",
+        instruction_id=0,
+    )
+
+    state = PipelineState(
+        WB=StageSlot(instruction=instruction),
+    )
+
+    snapshot = history.record(state, processor)
+
+    assert snapshot["completed"] == 1
+
+
+def test_history_marks_real_id_stage_as_stalled():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    instruction = Instruction(
+        opcode="ADD",
+        rd="R3",
+        rs1="R2",
+        rs2="R0",
+        line_number=2,
+        raw="ADD R3, R2, R0",
+        instruction_id=1,
+    )
+
+    state = PipelineState(
+        ID=StageSlot(instruction=instruction),
+        stall=True,
+        stall_reason=(
+            "Load-use hazard on R2: "
+            "instruction 1 is waiting for LW"
+        ),
+    )
+
+    snapshot = history.record(state, processor)
+
+    assert snapshot["stages"]["ID"] == {
+        "instruction_id": 1,
+        "text": "ADD R3, R2, R0",
+        "stalled": True,
+    }
+
+    assert snapshot["stall"] == {
+        "instruction_id": 1,
+        "register": "R2",
+        "reason": (
+            "Load-use hazard on R2: "
+            "instruction 1 is waiting for LW"
+        ),
+    }
+
+
+def test_history_records_real_pipeline_forwarding_events():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    forwards = [{
+        "register": "R1",
+        "from_stage": "MEM",
+        "from_instruction": 0,
+        "to_instruction": 1,
+    }]
+
+    state = PipelineState(forwards=forwards)
+
+    snapshot = history.record(state, processor)
+
+    assert snapshot["forwards"] == forwards
+
+    # The snapshot must not share the original forwarding list.
+    assert snapshot["forwards"] is not state.forwards
+
+
+def test_history_real_pipeline_snapshot_is_independent():
+    history = SimulationHistory()
+    processor = MockProcessor()
+
+    instruction = Instruction(
+        opcode="ADDI",
+        rd="R1",
+        rs1="R0",
+        immediate=10,
+        line_number=1,
+        raw="ADDI R1, R0, 10",
+        instruction_id=0,
+    )
+
+    state = PipelineState(
+        IF=StageSlot(instruction=instruction),
+    )
+
+    first_snapshot = history.record(state, processor)
+
+    # Mutate processor and pipeline data after recording.
+    processor.registers["R1"] = 50
+    processor.memory["8"] = 100
+    state.forwards.append({
+        "register": "R1",
+        "from_stage": "MEM",
+        "from_instruction": 0,
+        "to_instruction": 1,
+    })
+
+    second_snapshot = history.record(state, processor)
+
+    assert first_snapshot["registers"]["R1"] == 0
+    assert first_snapshot["memory"] == {}
+    assert first_snapshot["forwards"] == []
+
+    assert second_snapshot["registers"]["R1"] == 50
+    assert second_snapshot["memory"]["8"] == 100
+    assert len(second_snapshot["forwards"]) == 1

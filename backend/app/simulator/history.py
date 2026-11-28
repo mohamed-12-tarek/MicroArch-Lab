@@ -1,21 +1,21 @@
-# owner: M5
-# SimulationHistory snapshots (D6)
-
 
 """Per-cycle simulation history for the MicroArch Lab simulator."""
 
 from copy import deepcopy
+import re
 
 
 class SimulationHistory:
     """Record independent snapshots of the processor after each cycle."""
 
+    # Actual M4 PipelineState fields.
+    # Lowercase alternatives are retained for compatibility with older tests.
     STAGE_FIELDS = {
-        "IF": "if_stage",
-        "ID": "id_stage",
-        "EX": "ex_stage",
-        "MEM": "mem_stage",
-        "WB": "wb_stage",
+        "IF": ("IF", "if_stage"),
+        "ID": ("ID", "id_stage"),
+        "EX": ("EX", "ex_stage"),
+        "MEM": ("MEM", "mem_stage"),
+        "WB": ("WB", "wb_stage"),
     }
 
     def __init__(self):
@@ -30,7 +30,16 @@ class SimulationHistory:
         return getattr(obj, name, default)
 
     @classmethod
-    def _snapshot_stage(cls, stage_slot):
+    def _get_stage(cls, state, stage_name):
+        """Read a stage using the real M4 name, with legacy fallback."""
+        for field_name in cls.STAGE_FIELDS[stage_name]:
+            value = cls._get_value(state, field_name)
+            if value is not None:
+                return value
+        return None
+
+    @classmethod
+    def _snapshot_stage(cls, stage_slot, stalled=False):
         """Extract instruction information from one pipeline stage."""
         if stage_slot is None:
             return None
@@ -40,28 +49,43 @@ class SimulationHistory:
         if instruction is None:
             return None
 
+        # Real M4 StageSlot has no 'stalled' field.
+        # The ID slot is stalled when PipelineState.stall is True.
+        slot_stalled = cls._get_value(
+            stage_slot,
+            "stalled",
+            cls._get_value(stage_slot, "stall", False),
+        )
+
         return {
             "instruction_id": cls._get_value(
                 instruction, "instruction_id"
             ),
             "text": cls._get_value(instruction, "text", ""),
-            "stalled": bool(
-                cls._get_value(
-                    stage_slot,
-                    "stalled",
-                    cls._get_value(stage_slot, "stall", False),
-                )
-            ),
+            "stalled": bool(stalled or slot_stalled),
         }
 
     @classmethod
     def _snapshot_stall(cls, state):
-        """Normalize the cycle's stall information."""
-        stall = cls._get_value(state, "stall")
+        """Convert M4's stall fields into the API's stall structure."""
+        stall = cls._get_value(state, "stall", False)
 
+        # No stall occurred in this cycle.
         if stall is None or stall is False:
             return None
 
+        # Support older mock states where stall is already a dictionary.
+        if isinstance(stall, dict):
+            return {
+                "instruction_id": stall.get("instruction_id"),
+                "register": stall.get(
+                    "register",
+                    stall.get("register_name"),
+                ),
+                "reason": stall.get("reason", ""),
+            }
+
+        # Support older mock states where stall is a string.
         if isinstance(stall, str):
             return {
                 "instruction_id": None,
@@ -69,41 +93,44 @@ class SimulationHistory:
                 "reason": stall,
             }
 
-        instruction = cls._get_value(stall, "instruction")
-        instruction_id = cls._get_value(stall, "instruction_id")
+        # Actual M4 interface: stall is bool and stall_reason is str.
+        id_stage = cls._get_stage(state, "ID")
+        instruction = cls._get_value(id_stage, "instruction")
+        instruction_id = cls._get_value(
+            instruction, "instruction_id"
+        )
 
-        if instruction_id is None and instruction is not None:
-            instruction_id = cls._get_value(
-                instruction, "instruction_id"
-            )
+        reason = cls._get_value(state, "stall_reason", "") or ""
+
+        # Extract R1, R2, ... from messages such as:
+        # "Load-use hazard on R2: instruction 1 ..."
+        match = re.search(r"\bR\d+\b", reason, re.IGNORECASE)
+        register = match.group(0).upper() if match else None
 
         return {
             "instruction_id": instruction_id,
-            "register": cls._get_value(
-                stall,
-                "register",
-                cls._get_value(stall, "register_name"),
-            ),
-            "reason": cls._get_value(
-                stall,
-                "reason",
-                cls._get_value(stall, "message", ""),
-            ),
+            "register": register,
+            "reason": reason,
         }
 
     def record(self, state, processor):
         """Record one independent snapshot of a simulation cycle."""
         cycle_number = len(self.history) + 1
 
+        state_stalled = bool(
+            self._get_value(state, "stall", False)
+        )
+
         stages = {
             stage_name: self._snapshot_stage(
-                self._get_value(state, state_field)
+                self._get_stage(state, stage_name),
+                stalled=(stage_name == "ID" and state_stalled),
             )
-            for stage_name, state_field in self.STAGE_FIELDS.items()
+            for stage_name in self.STAGE_FIELDS
         }
 
         # Count an instruction when it reaches WB.
-        wb_stage = self._get_value(state, "wb_stage")
+        wb_stage = self._get_stage(state, "WB")
         wb_instruction = self._get_value(wb_stage, "instruction")
 
         if wb_instruction is not None:
