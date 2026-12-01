@@ -300,7 +300,7 @@ This repository is under active development.
 - [x] Simulation history recorder (`backend/app/simulator/history.py`)
 - [x] Golden expected results (`tests/golden/expected_results.json`)
 - [x] Front-end page wiring (`Simulator.jsx` renders the real M6 components)
-- [ ] ISA spec document (`docs/isa-spec.md` is a stub)
+- [x] ISA specification ([`docs/isa-spec.md`](docs/isa-spec.md))
 
 ## Documentation
 

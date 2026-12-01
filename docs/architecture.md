@@ -95,9 +95,10 @@ frontend/src/                React app                            (M6, M7)
 These are contracts M1 depends on; if you change them, update
 `docs/api-contract.md` **and** tell M1.
 
-1. **`detect_hazard` returns a tuple** `(should_stall, message)` in M5's
-   implementation, while `04_M4.md` describes "`None` or a hazard". M4 consumes
-   the tuple form; keep it that way or change both sides together.
+1. **`detect_hazard` returns `(should_stall, message)`** and
+   `resolve_forwarding(ex, mem, wb)` returns
+   `{register: {from_stage, from_instruction}}`. The cycle engine consumes the
+   tuple form directly; if either shape changes, change both sides together.
 2. **`run_simulation` is merged** (`app/core/pipeline.py`), so the API reports
    `engine: "real"`. `service.py` still imports it defensively: a checkout
    without the runner answers `success: false` with `engine: "unavailable"`

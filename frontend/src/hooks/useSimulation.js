@@ -9,10 +9,15 @@ import { readFileText } from '../utils/readFileText';
 
 const DEFAULT_SPEED_MS = 500;
 
+// Cycle 0 means "no simulation loaded yet"; a positive cycle is the 1-based
+// cycle whose snapshot is on screen, so the controls, the timeline highlight
+// and the register/memory viewers always describe the same cycle.
 function clampCycle(cycle, totalCycles) {
+  const total = Math.max(Number(totalCycles) || 0, 0);
+  const minimum = total > 0 ? 1 : 0;
   const value = Number(cycle);
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(Math.max(Math.trunc(value), 0), Math.max(Number(totalCycles) || 0, 0));
+  if (!Number.isFinite(value)) return minimum;
+  return Math.min(Math.max(Math.trunc(value), minimum), total);
 }
 
 export function useSimulation() {
@@ -28,16 +33,18 @@ export function useSimulation() {
 
   const applyResponse = useCallback((response) => {
     setIsPlaying(false);
-    setCurrentCycle(0);
 
     if (response?.success === true) {
       setResult(response);
       setErrors([]);
+      // Show the first cycle straight away (0 only when there is nothing to show).
+      setCurrentCycle(Number(response?.total_cycles) > 0 ? 1 : 0);
       return;
     }
 
     setResult(null);
     setErrors(Array.isArray(response?.errors) ? response.errors : []);
+    setCurrentCycle(0);
   }, []);
 
   const runCode = useCallback(
@@ -86,8 +93,8 @@ export function useSimulation() {
 
   const reset = useCallback(() => {
     setIsPlaying(false);
-    setCurrentCycle(0);
-  }, []);
+    setCurrentCycle(totalCycles > 0 ? 1 : 0);
+  }, [totalCycles]);
 
   const play = useCallback(() => {
     setIsPlaying(true);
