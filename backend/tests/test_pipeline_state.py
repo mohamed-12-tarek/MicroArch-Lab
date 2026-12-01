@@ -1,4 +1,4 @@
-from simulator.pipeline_state import PipelineState, StageSlot
+from app.simulator.pipeline_state import PipelineState, StageSlot
 
 
 class FakeInstruction:

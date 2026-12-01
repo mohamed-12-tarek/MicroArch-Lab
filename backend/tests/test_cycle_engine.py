@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 import pytest
 
-from simulator.cycle_engine import CycleEngine, SimulationError
-from simulator.pipeline_state import PipelineState, StageSlot
+from app.simulator.cycle_engine import CycleEngine, SimulationError
+from app.simulator.pipeline_state import PipelineState, StageSlot
 
 STAGES = ("IF", "ID", "EX", "MEM", "WB")
 
