@@ -5,6 +5,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Simulator } from '../pages/Simulator';
 
+function registerCell(name) {
+  return document.querySelector(`[data-register="${name}"]`);
+}
+
 describe('Simulator with VITE_USE_MOCK=true', () => {
   let consoleErrors;
 
@@ -25,15 +29,21 @@ describe('Simulator with VITE_USE_MOCK=true', () => {
     render(<Simulator />);
 
     expect(screen.getByRole('heading', { name: 'MicroArch Lab' })).toBeInTheDocument();
-    expect(screen.getByTestId('pipeline-diagram')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Pipeline diagram' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => {
-      expect(screen.getByTestId('cycle-counter')).toHaveTextContent('Cycle 0 / 7');
+      expect(screen.getByText('Cycle 1 / 7')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Step' }));
-    expect(screen.getByTestId('register-R1')).toHaveTextContent('10');
+    // The real engine writes R1 during WB, which the basic mock reaches in C5.
+    for (let i = 0; i < 5; i += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Step' }));
+    }
+    expect(screen.getByText('Cycle 5 / 7')).toBeInTheDocument();
+    expect(registerCell('R1')).toHaveTextContent('10');
     expect(consoleErrors).toEqual([]);
   });
 
@@ -46,7 +56,7 @@ describe('Simulator with VITE_USE_MOCK=true', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('cycle-counter')).toHaveTextContent('Cycle 0 / 9');
+      expect(screen.getByText('Cycle 1 / 9')).toBeInTheDocument();
     });
     expect(consoleErrors).toEqual([]);
   });

@@ -194,7 +194,7 @@ This repository is under active development.
 - [x] Pipeline runner `run_simulation` (`backend/app/core/pipeline.py`)
 - [x] Simulation history recorder (`backend/app/simulator/history.py`)
 - [x] Golden expected results (`tests/golden/expected_results.json`)
-- [ ] Front-end page wiring (`Simulator.jsx` still renders the temporary M6 placeholders)
+- [x] Front-end page wiring (`Simulator.jsx` renders the real M6 components)
 - [ ] ISA spec document (`docs/isa-spec.md` is a stub)
 
 ## Documentation

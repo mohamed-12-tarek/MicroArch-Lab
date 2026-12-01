@@ -1,56 +1,116 @@
 // owner: M7
-// Page tests — full flow
+// Page tests — full flow against the real M6 visualization components.
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Simulator } from '../pages/Simulator';
 import { simulateCode } from '../services/simulationApi';
-import { PipelineDiagram, RegisterViewer } from '../components/m6Placeholders';
 
 vi.mock('../services/simulationApi', () => ({
   simulateCode: vi.fn(),
   simulateFile: vi.fn(),
 }));
 
-vi.mock('../components/m6Placeholders', async () => {
-  const actual = await vi.importActual('../components/m6Placeholders');
-  return {
-    ...actual,
-    PipelineDiagram: vi.fn(actual.PipelineDiagram),
-    RegisterViewer: vi.fn(actual.RegisterViewer),
-  };
-});
+function slot(instructionId, text, stalled = false) {
+  return { instruction_id: instructionId, text, stalled };
+}
+
+const instructions = [
+  {
+    instruction_id: 0,
+    opcode: 'ADDI',
+    rd: 'R1',
+    rs1: 'R0',
+    rs2: null,
+    immediate: 10,
+    line_number: 1,
+    raw: 'ADDI R1, R0, 10',
+    text: 'ADDI R1, R0, 10',
+  },
+  {
+    instruction_id: 1,
+    opcode: 'ADDI',
+    rd: 'R2',
+    rs1: 'R0',
+    rs2: null,
+    immediate: 20,
+    line_number: 2,
+    raw: 'ADDI R2, R0, 20',
+    text: 'ADDI R2, R0, 20',
+  },
+  {
+    instruction_id: 2,
+    opcode: 'ADD',
+    rd: 'R3',
+    rs1: 'R1',
+    rs2: 'R2',
+    immediate: null,
+    line_number: 3,
+    raw: 'ADD R3, R1, R2',
+    text: 'ADD R3, R1, R2',
+  },
+];
 
 const successResult = {
   success: true,
-  instructions: [
-    { line: 1, op: 'ADDI', raw: 'ADDI R1, R0, 10' },
-    { line: 2, op: 'ADDI', raw: 'ADDI R2, R0, 20' },
-    { line: 3, op: 'ADD', raw: 'ADD  R3, R1, R2' },
-  ],
+  instructions,
   history: [
-    { cycle: 1, registers: { R1: 10 }, memory: {}, stages: { IF: 'ADDI R1, R0, 10' } },
-    { cycle: 2, registers: { R1: 10, R2: 20 }, memory: {}, stages: { IF: 'ADDI R2, R0, 20' } },
+    {
+      cycle: 1,
+      stages: {
+        IF: slot(0, 'ADDI R1, R0, 10'),
+        ID: null,
+        EX: null,
+        MEM: null,
+        WB: null,
+      },
+      forwards: [],
+      registers: { R1: 10 },
+      memory: {},
+      completed: 0,
+      stall: null,
+    },
+    {
+      cycle: 2,
+      stages: {
+        IF: slot(1, 'ADDI R2, R0, 20'),
+        ID: slot(0, 'ADDI R1, R0, 10'),
+        EX: null,
+        MEM: null,
+        WB: null,
+      },
+      forwards: [],
+      registers: { R1: 10, R2: 20 },
+      memory: {},
+      completed: 0,
+      stall: null,
+    },
     {
       cycle: 3,
+      stages: {
+        IF: slot(2, 'ADD R3, R1, R2'),
+        ID: slot(1, 'ADDI R2, R0, 20'),
+        EX: slot(0, 'ADDI R1, R0, 10'),
+        MEM: null,
+        WB: null,
+      },
+      forwards: [],
       registers: { R1: 10, R2: 20, R3: 30 },
       memory: {},
-      stages: { IF: 'ADD  R3, R1, R2' },
+      completed: 0,
+      stall: null,
     },
   ],
   total_cycles: 3,
 };
 
-function lastProps(mockComponent) {
-  const calls = vi.mocked(mockComponent).mock.calls;
-  return calls[calls.length - 1][0];
+function registerCell(name) {
+  return document.querySelector(`[data-register="${name}"]`);
 }
 
 describe('Simulator', () => {
   beforeEach(() => {
     vi.mocked(simulateCode).mockReset();
-    vi.mocked(PipelineDiagram).mockClear();
-    vi.mocked(RegisterViewer).mockClear();
   });
 
   it('renders the pipeline diagram with instructions after clicking Run', async () => {
@@ -59,12 +119,12 @@ describe('Simulator', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
 
-    await waitFor(() => {
-      expect(lastProps(PipelineDiagram).instructions).toEqual(successResult.instructions);
-    });
-    expect(screen.getByTestId('pipeline-diagram')).toBeInTheDocument();
-    expect(screen.getAllByText('ADDI R1, R0, 10').length).toBeGreaterThan(0);
-    expect(screen.getByTestId('cycle-counter')).toHaveTextContent('Cycle 0 / 3');
+    expect(await screen.findByText('ADDI R1, R0, 10')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Pipeline diagram' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Cycle 1 / 3')).toBeInTheDocument();
+    expect(registerCell('R1')).toHaveTextContent('0');
   });
 
   it('renders parse errors in ErrorPanel and highlights the source line', async () => {
@@ -82,22 +142,19 @@ describe('Simulator', () => {
     expect(screen.getByText('2')).toHaveClass('assembly-editor__line-number--error');
   });
 
-  it('passes updated registers to RegisterViewer after clicking Step', async () => {
+  it('steps through cycles and updates the register viewer', async () => {
     vi.mocked(simulateCode).mockResolvedValue(successResult);
     render(<Simulator />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
-    await waitFor(() => {
-      expect(lastProps(RegisterViewer).registers.R1).toBe(0);
-    });
+    await waitFor(() => expect(registerCell('R1')).toHaveTextContent('0'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Step' }));
+    await waitFor(() => expect(registerCell('R1')).toHaveTextContent('10'));
+    expect(registerCell('R1')).toHaveAttribute('data-changed', 'true');
 
-    await waitFor(() => {
-      expect(lastProps(RegisterViewer).registers.R1).toBe(10);
-    });
-    expect(lastProps(RegisterViewer).previousRegisters.R1).toBe(0);
-    expect(screen.getByTestId('register-R1')).toHaveTextContent('10');
-    expect(screen.getByTestId('cycle-counter')).toHaveTextContent('Cycle 1 / 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Select cycle 3' }));
+    await waitFor(() => expect(registerCell('R3')).toHaveTextContent('30'));
+    expect(screen.getByText('Cycle 3 / 3')).toBeInTheDocument();
   });
 });

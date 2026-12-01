@@ -4,12 +4,10 @@
 import { AssemblyEditor } from '../components/AssemblyEditor';
 import { FileUpload } from '../components/FileUpload';
 import { ErrorPanel } from '../components/ErrorPanel';
-import {
-  CycleControls,
-  MemoryViewer,
-  PipelineDiagram,
-  RegisterViewer,
-} from '../components/m6Placeholders';
+import CycleControls from '../components/CycleControls';
+import PipelineDiagram from '../components/PipelineDiagram';
+import RegisterViewer from '../components/RegisterViewer';
+import MemoryViewer from '../components/MemoryViewer';
 import { useSimulation } from '../hooks/useSimulation';
 import { snapshotAt } from '../utils/snapshot';
 
@@ -21,7 +19,6 @@ export function Simulator() {
     errors,
     currentCycle,
     isPlaying,
-    speed,
     isLoading,
     totalCycles,
     runCode,
@@ -32,7 +29,6 @@ export function Simulator() {
     play,
     pause,
     selectCycle,
-    setSpeed,
   } = useSimulation();
 
   const instructions = Array.isArray(result?.instructions) ? result.instructions : [];
@@ -67,13 +63,12 @@ export function Simulator() {
         currentCycle={currentCycle}
         totalCycles={totalCycles}
         isPlaying={isPlaying}
-        speed={speed}
         onStep={step}
         onBack={back}
         onReset={reset}
         onPlay={play}
         onPause={pause}
-        onSpeedChange={setSpeed}
+        onSeek={selectCycle}
         disabled={!result || isLoading}
       />
 
