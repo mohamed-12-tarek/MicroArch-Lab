@@ -44,7 +44,7 @@ describe('useSimulation', () => {
     expect(result.current.code).toContain('ADDI');
   });
 
-  it('stores a successful result and clears errors at cycle 0', async () => {
+  it('stores a successful result, clears errors and shows cycle 1', async () => {
     vi.mocked(simulateCode).mockResolvedValue(successResult);
     const { result } = renderHook(() => useSimulation());
 
@@ -55,7 +55,7 @@ describe('useSimulation', () => {
     expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10');
     expect(result.current.result).toEqual(successResult);
     expect(result.current.errors).toEqual([]);
-    expect(result.current.currentCycle).toBe(0);
+    expect(result.current.currentCycle).toBe(1);
     expect(result.current.isLoading).toBe(false);
   });
 
@@ -87,7 +87,7 @@ describe('useSimulation', () => {
     expect(result.current.result).toEqual(successResult);
   });
 
-  it('clamps step() and back() at 0 and totalCycles', async () => {
+  it('clamps step() and back() at 1 and totalCycles', async () => {
     vi.mocked(simulateCode).mockResolvedValue(successResult);
     const { result } = renderHook(() => useSimulation());
     await act(async () => {
@@ -102,10 +102,10 @@ describe('useSimulation', () => {
     act(() => {
       for (let i = 0; i < 12; i += 1) result.current.back();
     });
-    expect(result.current.currentCycle).toBe(0);
+    expect(result.current.currentCycle).toBe(1);
   });
 
-  it('reset() returns to cycle 0 and stops playback', async () => {
+  it('reset() returns to cycle 1 and stops playback', async () => {
     vi.mocked(simulateCode).mockResolvedValue(successResult);
     const { result } = renderHook(() => useSimulation());
     await act(async () => {
@@ -116,13 +116,13 @@ describe('useSimulation', () => {
       result.current.step();
       result.current.play();
     });
-    expect(result.current.currentCycle).toBe(1);
+    expect(result.current.currentCycle).toBe(2);
     expect(result.current.isPlaying).toBe(true);
 
     act(() => {
       result.current.reset();
     });
-    expect(result.current.currentCycle).toBe(0);
+    expect(result.current.currentCycle).toBe(1);
     expect(result.current.isPlaying).toBe(false);
   });
 
@@ -142,7 +142,7 @@ describe('useSimulation', () => {
     act(() => {
       vi.advanceTimersByTime(300);
     });
-    expect(result.current.currentCycle).toBe(3);
+    expect(result.current.currentCycle).toBe(4);
     expect(result.current.isPlaying).toBe(true);
 
     act(() => {
@@ -167,7 +167,7 @@ describe('useSimulation', () => {
     act(() => {
       vi.advanceTimersByTime(100);
     });
-    expect(result.current.currentCycle).toBe(1);
+    expect(result.current.currentCycle).toBe(2);
 
     act(() => {
       result.current.pause();
@@ -183,6 +183,6 @@ describe('useSimulation', () => {
     act(() => {
       result.current.selectCycle(-5);
     });
-    expect(result.current.currentCycle).toBe(0);
+    expect(result.current.currentCycle).toBe(1);
   });
 });

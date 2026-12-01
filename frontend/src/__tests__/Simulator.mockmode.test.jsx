@@ -38,8 +38,9 @@ describe('Simulator with VITE_USE_MOCK=true', () => {
       expect(screen.getByText('Cycle 1 / 7')).toBeInTheDocument();
     });
 
-    // The real engine writes R1 during WB, which the basic mock reaches in C5.
-    for (let i = 0; i < 5; i += 1) {
+    // The real engine writes R1 during WB, which the basic mock reaches in C5,
+    // so four steps move from cycle 1 to cycle 5.
+    for (let i = 0; i < 4; i += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'Step' }));
     }
     expect(screen.getByText('Cycle 5 / 7')).toBeInTheDocument();
