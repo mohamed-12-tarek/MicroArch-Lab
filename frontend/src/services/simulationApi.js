@@ -4,6 +4,7 @@
 // it through ErrorPanel instead of crashing.
 
 import basicMock from '../mocks/simulate-success.json';
+import loadUseMock from '../mocks/simulate-load-use.json';
 import memoryMock from '../mocks/simulate-memory.json';
 import errorMock from '../mocks/simulate-error.json';
 import { readFileText } from '../utils/readFileText';
@@ -34,6 +35,9 @@ function selectMock(code = '') {
   const text = typeof code === 'string' ? code : '';
 
   if (/\bMULT\b/i.test(text)) return clone(errorMock);
+  // load_use.asm reads a value it just loaded (LW followed by an ADD) and is
+  // the only mock with a stall; a plain LW/SW program has no dependency.
+  if (/\bLW\b/i.test(text) && /\bADD\b/i.test(text)) return clone(loadUseMock);
   if (/\b(LW|SW)\b/i.test(text)) return clone(memoryMock);
   return clone(basicMock);
 }
