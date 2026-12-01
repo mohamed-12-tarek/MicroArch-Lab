@@ -32,6 +32,147 @@ You write (or upload) a small assembly program, and the simulator returns **one 
 
 The React front end turns that data into a pipeline timeline table. The back end does all the processor logic; the UI is display-only.
 
+> **In a hurry?** Jump to [How to run it](#how-to-run-it) — it is two terminals and two commands.
+
+## How to run it
+
+The project is **two processes**: the FastAPI back end on port `8000` and the
+Vite dev server on port `5173`. The dev server proxies every `/api/*` request to
+the back end, so the browser only ever talks to one URL.
+
+### 1. Prerequisites
+
+| Tool | Required | Check |
+|---|---|---|
+| Python | 3.11 or newer | `python --version` |
+| Node.js | 18 or newer (20 LTS recommended) | `node --version` |
+| npm | ships with Node | `npm --version` |
+
+### 2. Start the back end — terminal 1
+
+From the repository root:
+
+```bash
+cd backend
+python -m venv .venv
+```
+
+Activate the virtual environment with the line for your shell:
+
+```bash
+source .venv/bin/activate        # macOS / Linux / Git Bash
+.venv\Scripts\Activate.ps1       # Windows PowerShell
+.venv\Scripts\activate.bat       # Windows cmd
+```
+
+Then install the dependencies and start the server:
+
+```bash
+pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+Wait for `Application startup complete.`, then check:
+
+- Swagger UI → <http://127.0.0.1:8000/docs>
+- Health check → <http://127.0.0.1:8000/api/health>
+
+```json
+{"status": "ok", "version": "1.0.0", "engine": "real", "endpoints": ["/api/health", "/api/simulate", "/api/simulate/upload"]}
+```
+
+`engine` is `real` when the pipeline runner is loaded. If it reports
+`unavailable`, simulations answer `success: false` instead of inventing a
+timeline.
+
+### 3. Start the front end — terminal 2
+
+From the repository root:
+
+```bash
+cd frontend
+npm install        # first time only
+npm run dev
+```
+
+Vite prints the URL — open <http://localhost:5173>.
+
+### 4. Simulate something
+
+1. Pick a program from **Load example** (or use **Upload .asm file**), or type
+   assembly straight into the editor.
+2. Click **Run** — the page calls `POST /api/simulate`.
+3. Use **Back / Play / Pause / Step**, or click a cell in the timeline, to move
+   between cycles. The pipeline diagram, the 32 registers and the data memory
+   follow the selected cycle.
+4. Every invalid line (e.g. `MULT`) shows up in the error panel with its line
+   number, and nothing is simulated.
+
+### Ports at a glance
+
+| What | URL |
+|---|---|
+| Front end (Vite dev server) | <http://localhost:5173> |
+| Back end (FastAPI) | <http://127.0.0.1:8000> |
+| Swagger UI | <http://127.0.0.1:8000/docs> |
+| Health check | <http://127.0.0.1:8000/api/health> |
+| API through the dev server | <http://localhost:5173/api/...> |
+
+### Run without the back end (mock mode)
+
+Set `VITE_USE_MOCK=true` and the UI answers from the responses captured in
+`frontend/src/mocks/` instead of calling the API — useful for working on the UI
+offline.
+
+```bash
+cd frontend
+VITE_USE_MOCK=true npm run dev
+```
+
+Windows PowerShell: `$env:VITE_USE_MOCK="true"; npm run dev`
+
+Those fixtures are byte-for-byte copies of real engine responses (a backend
+test fails if they ever drift), so mock mode shows the real cycle counts.
+
+### Production build
+
+```bash
+cd frontend
+npm run build      # emits dist/
+npm run preview    # serves dist/ on http://localhost:4173, still proxying /api
+```
+
+### Run the tests
+
+```bash
+cd backend
+python -m pytest -q
+```
+
+```bash
+cd frontend
+npm test
+```
+
+### Call the API directly
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/simulate \
+  -H "Content-Type: application/json" \
+  -d '{"code": "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2"}'
+
+curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.asm"
+```
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `[WinError 10013]` / `[WinError 10048]` / `Address already in use` | Another process (often an older `uvicorn`) holds the port. Stop it, or run `--port 8001` and change the proxy target in `frontend/vite.config.js`. |
+| The UI says *Server connection failed or invalid request* | The back end is not running, or it is on a different port. Start terminal 1 first. |
+| `ModuleNotFoundError: No module named 'app'` | `uvicorn` was started outside `backend/`. `cd backend` first. |
+| `npm error` about a missing `node_modules` | Run `npm install` in `frontend/`. |
+
 ## Features
 
 - **5-stage pipeline** — IF, ID, EX, MEM, WB, one stage per cycle per instruction.
@@ -115,46 +256,6 @@ examples/                     reference .asm programs (incl. two error cases)
 frontend/src/                 React components, hooks, API client, mock fixtures
 ```
 
-## Getting started
-
-### Back end
-
-Requires **Python 3.11+**.
-
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-uvicorn app.main:app --reload --port 8000
-```
-
-Then open:
-
-- Swagger UI — <http://127.0.0.1:8000/docs>
-- Health check — <http://127.0.0.1:8000/api/health>
-
-### Run the tests
-
-```bash
-cd backend
-python -m pytest
-```
-
-### Try the API
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/simulate \
-  -H "Content-Type: application/json" \
-  -d '{"code": "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2"}'
-```
-
-Or upload a file:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.asm"
-```
-
 ## API
 
 | Method | Path | Description |
@@ -170,16 +271,20 @@ Full schema: [`docs/api-contract.md`](docs/api-contract.md).
 
 ## Example programs
 
-| File | Demonstrates |
-|---|---|
-| `basic.asm` | simple dependent arithmetic with forwarding |
-| `independent.asm` | no hazards, no forwarding |
-| `arithmetic.asm` | chained ALU operations |
-| `memory.asm` | `SW` / `LW` with forwarding |
-| `load_use.asm` | the load-use stall |
-| `nop_and_r0.asm` | `NOP` and `R0` write-protection |
-| `error_unsupported_opcode.asm` | parse error (`MULT` is not supported) |
-| `error_memory_alignment.asm` | simulation error (unaligned address) |
+| File | Demonstrates | Result |
+|---|---|---|
+| `basic.asm` | simple dependent arithmetic with forwarding | 7 cycles · 2 forwards |
+| `independent.asm` | no hazards and no forwarding | 9 cycles · 0 forwards |
+| `forwarding.asm` | a chain of back-to-back dependencies | 8 cycles · 3 forwards |
+| `arithmetic.asm` | chained ALU operations | 10 cycles · 3 forwards |
+| `memory.asm` | `SW` then `LW` on the same address | 8 cycles · 3 forwards · memory `{"8": 100}` |
+| `load_use.asm` | the load-use stall | 9 cycles · 1 stall · 2 forwards |
+| `nop_and_r0.asm` | `NOP` and `R0` write-protection | 8 cycles · 0 forwards |
+| `error_unsupported_opcode.asm` | parse error (`MULT` is not supported) | `success: false`, line 2 |
+| `error_memory_alignment.asm` | simulation error (unaligned address) | `success: false`, line 2 |
+
+Each example starts with a `# expected:` comment, and the whole set is checked
+against `backend/tests/golden/expected_results.json` on every test run.
 
 ## Project status
 
