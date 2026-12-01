@@ -134,11 +134,12 @@ describe('simulationApi', () => {
       expect(result.history).toHaveLength(7);
     });
 
-    it('returns the 9-cycle load-use mock for programs using LW', async () => {
+    it('returns the 9-cycle load-use mock for programs that read a loaded value', async () => {
       const result = await simulateCode('LW R2, 0(R0)\nADD R3, R2, R2');
 
       expect(result.total_cycles).toBe(9);
-      expect(result.history[8].memory).toEqual({ '0': 20 });
+      expect(result.stall_count).toBe(1);
+      expect(result.history[8].memory).toEqual({ '0': 40 });
     });
 
     it('returns a parse error for unsupported instructions such as MULT', async () => {
@@ -156,7 +157,8 @@ describe('simulationApi', () => {
       const result = await simulateFile(file);
 
       expect(fetch).not.toHaveBeenCalled();
-      expect(result.total_cycles).toBe(9);
+      // memory.asm: SW then LW, no dependency -> the 8-cycle memory mock.
+      expect(result.total_cycles).toBe(8);
     });
   });
 });

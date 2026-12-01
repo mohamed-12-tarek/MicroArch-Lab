@@ -5,9 +5,8 @@ Owner: M1.  Run with::
     cd backend
     pytest tests/test_api.py -v
 
-The two "golden" cycle-count tests need M5's runner.  Until
-``core/pipeline.py`` exports ``run_simulation`` they are skipped instead of
-failing, and the placeholder path is tested instead.
+The real pipeline runner (M5) is part of the repository now, so the golden
+cycle-count tests always run; the placeholder path is gone.
 """
 
 from __future__ import annotations
@@ -29,13 +28,19 @@ MOCK_FILES = [
     "simulate-error.json",
 ]
 
-RUNNER_READY = service.engine_name() == "real"
-requires_runner = pytest.mark.skipif(
-    not RUNNER_READY, reason="M5's run_simulation is not merged yet"
-)
-requires_mock = pytest.mark.skipif(
-    RUNNER_READY, reason="The real engine is connected, no placeholder to check"
-)
+# The exact source each fixture was generated from.  Keeping the programs next
+# to the filenames lets ``test_mock_fixtures_match_the_live_engine`` re-run them
+# and prove the fixtures still equal the real API response.
+MOCK_PROGRAMS = {
+    "simulate-success.json": "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2",
+    "simulate-load-use.json": (
+        "ADDI R1, R0, 40\nSW R1, 0(R0)\nLW R2, 0(R0)\nADD R3, R2, R0"
+    ),
+    "simulate-memory.json": (
+        "ADDI R1, R0, 100\nADDI R2, R0, 8\nSW R1, 0(R2)\nLW R3, 0(R2)"
+    ),
+    "simulate-error.json": "ADDI R1, R0, 5\nMULT R2, R1, R1",
+}
 
 SIMPLE_PROGRAM = "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2\n"
 
@@ -62,7 +67,7 @@ def test_health_returns_ok(client):
     body = response.json()
     assert body["status"] == "ok"
     assert body["version"]
-    assert body["engine"] in {"real", "mock"}
+    assert body["engine"] == "real"
 
 
 def test_root_points_at_docs(client):
@@ -225,9 +230,8 @@ def test_upload_rejects_binary_file(client):
 
 
 # ---------------------------------------------------------------------------
-# 8. Real cycle counts (needs M5)
+# 8. Real cycle counts
 # ---------------------------------------------------------------------------
-@requires_runner
 def test_basic_program_takes_seven_cycles(client, example_code):
     body = _simulate(client, example_code("basic.asm"))
 
@@ -237,7 +241,6 @@ def test_basic_program_takes_seven_cycles(client, example_code):
     assert body["final_state"]["registers"]["R3"] == 30
 
 
-@requires_runner
 def test_load_use_program_takes_nine_cycles(client, example_code):
     body = _simulate(client, example_code("load_use.asm"))
 
@@ -247,7 +250,6 @@ def test_load_use_program_takes_nine_cycles(client, example_code):
     assert body["final_state"]["registers"]["R3"] == 40
 
 
-@requires_runner
 def test_independent_program_takes_nine_cycles(client, example_code):
     body = _simulate(client, example_code("independent.asm"))
 
@@ -255,7 +257,6 @@ def test_independent_program_takes_nine_cycles(client, example_code):
     assert body["stall_count"] == 0
 
 
-@requires_runner
 def test_basic_program_forwards_in_cycle_five(client, example_code):
     body = _simulate(client, example_code("basic.asm"))
     cycle_five = body["history"][4]
@@ -266,7 +267,6 @@ def test_basic_program_forwards_in_cycle_five(client, example_code):
     assert forwarded == {("R1", "WB"), ("R2", "MEM")}
 
 
-@requires_runner
 def test_load_use_program_stalls_in_cycle_five(client, example_code):
     body = _simulate(client, example_code("load_use.asm"))
     cycle_five = body["history"][4]
@@ -291,15 +291,24 @@ def test_every_cycle_has_a_forwards_list(client):
 
 
 # ---------------------------------------------------------------------------
-# Placeholder mode (until M4/M5 are merged)
+# A broken checkout must not invent a timeline
 # ---------------------------------------------------------------------------
-@requires_mock
-def test_placeholder_timeline_is_flagged(client):
-    body = _simulate(client, SIMPLE_PROGRAM)
+def test_missing_engine_is_reported_not_faked(monkeypatch):
+    monkeypatch.setattr(service, "_run_simulation", None)
 
-    assert body["engine"] == "mock"
-    assert body["warnings"], "placeholder responses must warn the caller"
-    assert body["total_cycles"] == len(SIMPLE_PROGRAM.strip().splitlines()) + 4
+    body = service.simulate_code(SIMPLE_PROGRAM)
+
+    assert body.success is False
+    assert body.engine == "unavailable"
+    assert body.history == []
+    assert body.errors[0].type == "internal"
+    assert "unavailable" in body.errors[0].message.lower()
+
+
+def test_health_reports_a_missing_engine(monkeypatch):
+    monkeypatch.setattr(service, "_run_simulation", None)
+
+    assert service.health().engine == "unavailable"
 
 
 # ---------------------------------------------------------------------------
@@ -362,6 +371,14 @@ def test_frontend_mocks_match_the_contract(name):
         assert len(model.history) == model.total_cycles
 
 
+@pytest.mark.parametrize("name", MOCK_FILES)
+def test_mock_fixtures_match_the_live_engine(client, name):
+    """The fixtures are generated from the API, so they must stay byte-equal."""
+    fixture = json.loads((MOCKS_DIR / name).read_text(encoding="utf-8"))
+
+    assert fixture == _simulate(client, MOCK_PROGRAMS[name])
+
+
 def test_mock_fixtures_cover_stalls_and_forwarding():
     success = json.loads((MOCKS_DIR / "simulate-success.json").read_text(encoding="utf-8"))
     load_use = json.loads((MOCKS_DIR / "simulate-load-use.json").read_text(encoding="utf-8"))
@@ -386,7 +403,7 @@ def test_mock_fixtures_cover_stalls_and_forwarding():
 
 
 # ---------------------------------------------------------------------------
-# The service adapter: what happens once M5's runner is merged
+# The service adapter: tolerant of dataclasses, dicts and pydantic models
 # ---------------------------------------------------------------------------
 def test_service_normalizes_a_runner_result(monkeypatch):
     from dataclasses import dataclass, field

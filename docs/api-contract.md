@@ -28,8 +28,9 @@ Base URL in development: `http://127.0.0.1:8000` · interactive docs: `/docs`
 }
 ```
 
-`engine` is `"real"` once M5's `run_simulation` is merged, and `"mock"` while
-the placeholder timeline is being served.
+`engine` is `"real"` now that M5's `run_simulation` is part of the repository.
+A checkout where `app/core/pipeline.py` cannot be imported reports
+`"unavailable"`; the API never fabricates a timeline.
 
 ### `POST /api/simulate`
 
@@ -88,8 +89,8 @@ success and failure, so the frontend never has to branch on which keys exist.
 | `history` | array | One entry per cycle, `cycle` is 1-based (see §4) |
 | `final_state` | object | `registers` + `memory` after the last cycle |
 | `errors` | array | See §5 |
-| `warnings` | array of strings | Non-fatal notices (e.g. engine not connected) |
-| `engine` | `"real"` \| `"mock"` | Which implementation answered |
+| `warnings` | array of strings | Non-fatal notices (usually empty) |
+| `engine` | `"real"` \| `"unavailable"` | Which implementation answered |
 
 ### Important: invalid assembly is still HTTP 200
 
@@ -245,8 +246,10 @@ back to the bare message when `line` is `null`.
 
 ## 6. Mock fixtures (`frontend/src/mocks/`)
 
-M6/M7 develop against these until the backend is wired. They are validated
-against the real Pydantic schema by `backend/tests/test_api.py`.
+Used by the frontend in `VITE_USE_MOCK=true` mode and by M6/M7 tests. Each
+fixture is the **exact JSON the real API returns** for a small program;
+`backend/tests/test_api.py` re-runs those programs and fails if a fixture
+drifts from the engine.
 
 | File | Program | Cycles | Stalls | Forwards |
 |---|---|---|---|---|

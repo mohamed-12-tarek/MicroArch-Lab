@@ -38,8 +38,9 @@ jobs:
 
   frontend:
     name: Frontend (vitest + build)
-    # The React app arrives with M6/M7; skip until package-lock.json is committed.
-    if: ${{ hashFiles('frontend/package-lock.json') != '' }}
+    # ``hashFiles`` is not allowed in a job-level ``if`` (GitHub rejects the
+    # whole workflow), so the job always runs now that M7 committed
+    # ``frontend/package-lock.json``.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,7 +58,7 @@ jobs:
 
       - name: Run tests
         working-directory: frontend
-        run: npm test -- --run
+        run: npm test
 
       - name: Build
         working-directory: frontend

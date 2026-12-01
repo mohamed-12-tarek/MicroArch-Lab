@@ -5,13 +5,13 @@ backend: the parser (M2, ``app.core.parser``) and the pipeline runner
 (M5, ``app.core.pipeline``).  The routes stay thin, and the frontend only ever
 sees :class:`~app.schemas.simulation.SimulationResponse`.
 
-Why the fallback?
------------------
-M4/M5 own ``core/pipeline.py``.  Until their ``run_simulation`` is merged this
-module answers with a **placeholder** timeline (N + 4 cycles, no stalls, no
-forwards, zeroed state) and sets ``engine: "mock"`` + a warning, exactly as
-agreed in ``docs/api-contract.md``.  The moment the real runner appears the
-same code path is used -- no changes needed here.
+Engine availability
+-------------------
+M4/M5 own ``core/pipeline.py``.  The runner is imported defensively so a
+partial checkout still boots and serves ``/api/health``; if it cannot be
+imported the API answers ``success: false`` with ``engine: "unavailable"``
+instead of inventing a timeline.  In a complete checkout the real engine
+answers every request (``engine: "real"``).
 """
 
 from __future__ import annotations
@@ -46,19 +46,24 @@ STAGES = ("IF", "ID", "EX", "MEM", "WB")
 REGISTER_NAMES = [f"R{i}" for i in range(32)]
 API_VERSION = "1.0.0"
 
-# The real runner is optional until M5 is merged.
-try:  # pragma: no cover - depends on which branch is checked out
+# The runner is imported defensively so a partial checkout still boots.
+try:  # pragma: no cover - only fails on a broken checkout
     from ..core.pipeline import run_simulation as _run_simulation
 except (ImportError, AttributeError):  # pragma: no cover
     _run_simulation = None
+
+ENGINE_UNAVAILABLE = (
+    "Simulation engine is unavailable: "
+    "app.core.pipeline.run_simulation could not be imported."
+)
 
 
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 def engine_name() -> str:
-    """``"real"`` when M5's runner is available, otherwise ``"mock"``."""
-    return "real" if callable(_run_simulation) else "mock"
+    """``"real"`` when M5's runner is importable, otherwise ``"unavailable"``."""
+    return "real" if callable(_run_simulation) else "unavailable"
 
 
 def health() -> HealthResponse:
@@ -84,7 +89,16 @@ def simulate_code(code: str) -> SimulationResponse:
         )
 
     if not callable(_run_simulation):
-        return _placeholder_response(parsed.instructions)
+        return _error_response(
+            [
+                {
+                    "line": None,
+                    "message": ENGINE_UNAVAILABLE,
+                    "type": "internal",
+                }
+            ],
+            engine=engine_name(),
+        )
 
     try:
         raw_result = _run_simulation(parsed.instructions)
@@ -194,53 +208,6 @@ def _success_response(
         history=[CycleSnapshot(**cycle) for cycle in history],
         final_state=FinalState(**final_state),
         engine="real",
-    )
-
-
-def _placeholder_response(instructions: Sequence[Instruction]) -> SimulationResponse:
-    """N + 4 cycle timeline with no stalls and no forwards (engine not merged yet)."""
-    count = len(instructions)
-    total_cycles = count + 4 if count else 0
-    empty_registers = {name: 0 for name in REGISTER_NAMES}
-
-    history: List[Dict[str, Any]] = []
-    for cycle in range(1, total_cycles + 1):
-        stages: Dict[str, Any] = {}
-        for offset, stage in enumerate(STAGES):
-            index = cycle - 1 - offset
-            if 0 <= index < count:
-                stages[stage] = {
-                    "instruction_id": instructions[index].instruction_id,
-                    "text": instructions[index].text,
-                    "stalled": False,
-                }
-            else:
-                stages[stage] = None
-        history.append(
-            {
-                "cycle": cycle,
-                "stages": stages,
-                "forwards": [],
-                "registers": dict(empty_registers),
-                "memory": {},
-                "completed": max(0, min(count, cycle - 4)),
-                "stall": None,
-            }
-        )
-
-    return SimulationResponse(
-        success=True,
-        total_cycles=total_cycles,
-        stall_count=0,
-        forward_count=0,
-        instructions=[instruction.to_dict() for instruction in instructions],
-        history=[CycleSnapshot(**cycle) for cycle in history],
-        final_state=FinalState(registers=empty_registers, memory={}),
-        warnings=[
-            "Pipeline engine is not connected yet (M4/M5): "
-            "this timeline is a placeholder without stalls or forwarding."
-        ],
-        engine="mock",
     )
 
 
