@@ -92,7 +92,10 @@ class SimulationResponse(BaseModel):
         default_factory=list,
         description="Non-fatal notices, e.g. 'engine not connected yet'",
     )
-    engine: str = Field("real", description="'real' once M4/M5 are merged, else 'mock'")
+    engine: str = Field(
+        "real",
+        description="'real' when the pipeline runner is wired in, else 'unavailable'",
+    )
 
 
 class HealthResponse(BaseModel):

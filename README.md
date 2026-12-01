@@ -159,7 +159,7 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/health` | Status, version, and which engine answered (`real` / `mock`) |
+| `GET` | `/api/health` | Status, version, and which engine answered (`real` / `unavailable`) |
 | `POST` | `/api/simulate` | Simulate `{"code": "..."}` |
 | `POST` | `/api/simulate/upload` | Simulate an uploaded `.asm` file (≤ 100 KB, UTF-8) |
 
@@ -191,11 +191,11 @@ This repository is under active development.
 - [x] Hazard unit (load-use detection, forwarding resolution)
 - [x] REST API, schemas, file upload, CI workflow
 - [x] Front-end components (editor, pipeline diagram, register/memory viewers, controls, error panel)
-- [ ] Pipeline runner `run_simulation` (`backend/app/core/pipeline.py`) — until it lands, the API answers with `engine: "mock"` and a warning
-- [ ] Simulation history recorder (`backend/app/simulator/history.py`)
-- [ ] Front-end page wiring (`Simulator.jsx`) and project setup (`package.json`)
-- [ ] ISA spec and test report documents
-- [ ] Golden expected results (`tests/golden/expected_results.json`)
+- [x] Pipeline runner `run_simulation` (`backend/app/core/pipeline.py`)
+- [x] Simulation history recorder (`backend/app/simulator/history.py`)
+- [x] Golden expected results (`tests/golden/expected_results.json`)
+- [ ] Front-end page wiring (`Simulator.jsx` still renders the temporary M6 placeholders)
+- [ ] ISA spec document (`docs/isa-spec.md` is a stub)
 
 ## Documentation
 

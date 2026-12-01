@@ -95,13 +95,14 @@ frontend/src/                React app                            (M6, M7)
 These are contracts M1 depends on; if you change them, update
 `docs/api-contract.md` **and** tell M1.
 
-1. **`detect_hazard` returns a tuple** `(should_stall, message)` in M5's current
-   implementation, while `04_M4.md` describes "`None` or a hazard". M4 must
-   consume the tuple form (or both sides agree on one shape).
-2. **`run_simulation` is not merged yet.** Until it is, `service.py` returns a
-   placeholder timeline (`engine: "mock"`, `warnings[]` filled) and the two
-   golden cycle-count tests are skipped instead of failing.
-3. **`examples/*.asm` header comments still carry old numbers** (e.g.
-   `basic.asm` says "9 cycles, 2 stalls"); the authoritative numbers are in
-   `05_M5.md`: `basic` 7 · `independent` 9 · `load_use` 9 · `forwarding` 8.
-4. **`tests/golden/expected_results.json` is empty** (`{}`) — M5 owns it.
+1. **`detect_hazard` returns a tuple** `(should_stall, message)` in M5's
+   implementation, while `04_M4.md` describes "`None` or a hazard". M4 consumes
+   the tuple form; keep it that way or change both sides together.
+2. **`run_simulation` is merged** (`app/core/pipeline.py`), so the API reports
+   `engine: "real"`. `service.py` still imports it defensively: a checkout
+   without the runner answers `success: false` with `engine: "unavailable"`
+   instead of a fake timeline, and the golden cycle-count tests always run.
+3. **`examples/*.asm` headers and the golden file agree with the engine**
+   (`basic` 7 · `independent` 9 · `load_use` 9 · `memory` 8 · `forwarding` 8 ·
+   `arithmetic` 10). `backend/tests/golden/expected_results.json` is the source
+   of truth; update both together if the engine changes.
