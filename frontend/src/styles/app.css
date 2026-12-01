@@ -1,1 +1,291 @@
 /* owner: M7 — page layout */
+
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+}
+
+.simulator {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.simulator__header h1 {
+  margin: 0 0 4px;
+  font-size: 1.75rem;
+}
+
+.simulator__header p {
+  margin: 0;
+  color: #94a3b8;
+}
+
+.simulator__input {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.simulator__input-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.simulator__run {
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 6px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.simulator__run:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Assembly editor */
+.assembly-editor {
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 12px;
+  background: #111827;
+}
+
+.assembly-editor__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.assembly-editor__example {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.assembly-editor__body {
+  display: flex;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #020617;
+}
+
+.assembly-editor__gutter {
+  display: flex;
+  flex-direction: column;
+  min-width: 44px;
+  padding: 10px 8px;
+  background: #1e293b;
+  color: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: right;
+  overflow: hidden;
+}
+
+.assembly-editor__line-number--error {
+  color: #fca5a5;
+  background: #7f1d1d;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.assembly-editor__textarea {
+  flex: 1;
+  min-height: 160px;
+  padding: 10px;
+  border: 0;
+  resize: vertical;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 20px;
+  outline: none;
+}
+
+/* Upload */
+.file-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-upload__label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-upload__error,
+.error-panel__item {
+  color: #fca5a5;
+}
+
+/* Errors */
+.error-panel {
+  border: 1px solid #7f1d1d;
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: #450a0a;
+}
+
+.error-panel__title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.error-panel__list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Playback controls (placeholder for M6) */
+.cycle-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #111827;
+}
+
+.cycle-controls__counter {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-controls__speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Pipeline diagram (placeholder for M6) */
+.pipeline-diagram {
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 12px;
+  background: #111827;
+}
+
+.pipeline-diagram__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pipeline-diagram__heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.pipeline-diagram__scroll {
+  overflow-x: auto;
+}
+
+.pipeline-diagram table,
+.memory-viewer table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.pipeline-diagram th,
+.pipeline-diagram td,
+.memory-viewer th,
+.memory-viewer td {
+  border: 1px solid #334155;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.pipeline-diagram tbody tr {
+  cursor: pointer;
+}
+
+.pipeline-diagram__row--stall {
+  background: #78350f;
+}
+
+/* Bottom split view (placeholder for M6) */
+.simulator__bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.register-viewer,
+.memory-viewer {
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 12px;
+  background: #111827;
+}
+
+.register-viewer h2,
+.memory-viewer h2 {
+  margin: 0 0 10px;
+  font-size: 1.1rem;
+}
+
+.register-viewer__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 6px;
+}
+
+.register-viewer__cell {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid #334155;
+  border-radius: 4px;
+}
+
+.register-viewer__cell--changed,
+.memory-viewer__row--changed {
+  border-color: #22c55e;
+  background: #14532d;
+}
+
+.register-viewer__name {
+  color: #94a3b8;
+}
+
+@media (max-width: 900px) {
+  .simulator__bottom {
+    grid-template-columns: 1fr;
+  }
+}

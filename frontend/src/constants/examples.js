@@ -1,0 +1,59 @@
+// owner: M7
+// Built-in assembly programs used by the editor dropdown and as default code.
+
+export const EXAMPLES = [
+  {
+    name: 'basic.asm',
+    code: [
+      'ADDI R1, R0, 10',
+      'ADDI R2, R0, 20',
+      'ADD  R3, R1, R2',
+    ].join('\n'),
+  },
+  {
+    name: 'independent.asm',
+    code: [
+      'ADDI R1, R0, 1',
+      'ADDI R2, R0, 2',
+      'ADDI R3, R0, 3',
+      'ADDI R4, R0, 4',
+      'ADDI R5, R0, 5',
+      'ADD  R6, R1, R2',
+    ].join('\n'),
+  },
+  {
+    name: 'load_use.asm',
+    code: [
+      'ADDI R1, R0, 20',
+      'SW   R1, 0(R0)',
+      'LW   R2, 0(R0)',
+      'ADD  R3, R2, R2',
+    ].join('\n'),
+  },
+  {
+    name: 'forwarding.asm',
+    code: [
+      'ADDI  R1,  R0,  7',
+      'ADDI  R2,  R0,  3',
+      'ADD   R3,  R1,  R2',
+      'SUB   R4,  R1,  R2',
+      'AND   R5,  R3,  R4',
+      'OR    R6,  R3,  R4',
+      'NOP',
+      'ADD   R31, R6,  R0',
+    ].join('\n'),
+  },
+  {
+    name: 'error_unsupported_opcode.asm',
+    code: [
+      'ADDI R1, R0, 5',
+      'MULT R2, R1, R1',
+    ].join('\n'),
+  },
+];
+
+export const DEFAULT_CODE = EXAMPLES[0].code;
+
+export function getExample(name) {
+  return EXAMPLES.find((example) => example.name === name) ?? null;
+}
