@@ -32,6 +32,14 @@ You write (or upload) a small assembly program, and the simulator returns **one 
 
 The React front end turns that data into a pipeline timeline table. The back end does all the processor logic; the UI is display-only.
 
+## Interface
+
+![MicroArch Lab simulator](docs/screenshots/simulator.png)
+
+The UI uses a warm "engineering paper" palette: burgundy ink for primary
+actions, orange for the active cycle and focus states, and green for forwarded
+values and freshly written registers.
+
 > **In a hurry?** Jump to [How to run it](#how-to-run-it) — it is two terminals and two commands.
 
 ## How to run it
