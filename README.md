@@ -292,7 +292,15 @@ code ──▶ pre-check ──▶ LLM translate ──▶ parser ──(errors 
 
 The result has the final assembly, cycles and stalls before / after, a short explanation of each hazard, and `verification: passed | failed | unverified`. **Assembly that fails verification is never returned.** Full schema: [`docs/api-contract.md` §8](docs/api-contract.md).
 
-### Configure (environment variables only, never commit keys)
+### Configure (never commit keys)
+
+The easiest way for local development is a `backend/.env` file (already in `.gitignore`):
+
+```bash
+cp backend/.env.example backend/.env   # then fill in the values
+```
+
+Or set the variables in the environment (they win over `.env`):
 
 ```bash
 export MICROARCH_LLM_PROVIDER=gemini        # or: groq
@@ -300,7 +308,7 @@ export GEMINI_API_KEY=...                   # or GROQ_API_KEY=...
 export MICROARCH_LLM_MODEL=<model id>       # required; model names and free-tier access change often
 ```
 
-On Windows PowerShell use `$env:NAME = "value"`. Without these the endpoint answers `503`; everything else keeps working, and programs the pre-check rejects still get their explanation without a key.
+On Windows PowerShell use `Copy-Item backend\.env.example backend\.env` and `$env:NAME = "value"`. Without these the endpoint answers `503`; everything else keeps working, and programs the pre-check rejects still get their explanation without a key.
 
 ### What it can compile
 

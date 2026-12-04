@@ -1,8 +1,9 @@
 # owner: AI
 """Limits and environment-based settings for the AI compiler.
 
-Secrets are read from environment variables only. Nothing here is ever logged,
-returned in a response, or written to disk.
+Secrets are read from the environment. For local development they can also be
+put in ``backend/.env`` (gitignored), which is loaded once at import time.
+Nothing here is ever logged, returned in a response, or written to disk.
 
     MICROARCH_LLM_PROVIDER   gemini | groq
     MICROARCH_LLM_MODEL      model id (required: model names change often)
@@ -15,9 +16,16 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Mapping, Optional
 
+from dotenv import load_dotenv
+
 from .errors import LLMNotConfiguredError
+
+# Local convenience: read backend/.env (gitignored) if it exists. Values that
+# are already set in the real environment always win.
+load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=False)
 
 # --- pipeline limits -------------------------------------------------------
 MAX_SOURCE_CHARS = 4000
