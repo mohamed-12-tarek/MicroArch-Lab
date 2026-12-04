@@ -61,6 +61,20 @@ def test_groq_request_shape():
     assert seen["auth"] == f"Bearer {SECRET}" and b'"system"' in seen["body"]
 
 
+def test_rate_limit_is_retried(monkeypatch):
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(429, text="slow down", headers={"retry-after": "1"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr("app.ai.llm_client.time.sleep", lambda seconds: None)
+    assert client_with(handler, "groq").complete("sys", [{"role": "user", "content": "hi"}]) == "ok"
+    assert calls["count"] == 2
+
+
 @pytest.mark.parametrize("provider", ["gemini", "groq"])
 def test_http_errors_never_leak_the_key(provider):
     handler = lambda request: httpx.Response(401, text=f"bad key {SECRET}")

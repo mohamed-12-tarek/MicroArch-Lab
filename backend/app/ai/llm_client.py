@@ -7,6 +7,7 @@ Tests inject a fake implementing the same protocol, so CI never needs a key.
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional, Protocol, Sequence
 
 import httpx
@@ -18,6 +19,11 @@ Message = Dict[str, str]  # {"role": "user" | "assistant", "content": "..."}
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+# Free tiers rate-limit tokens per minute, and one translation prompt is large.
+# Waiting a few seconds is much better than failing the whole compile.
+RATE_LIMIT_RETRIES = 2
+RATE_LIMIT_BASE_DELAY_S = 4.0
 
 
 class LLMClient(Protocol):
@@ -35,20 +41,31 @@ class _HttpClient:
 
     def _post(self, url: str, headers: Dict[str, str], body: Dict[str, Any]) -> Dict[str, Any]:
         secret = self._settings.api_key
-        try:
-            if self._http is not None:
-                response = self._http.post(url, headers=headers, json=body)
-            else:
-                response = httpx.post(
-                    url, headers=headers, json=body, timeout=self._settings.timeout_s
-                )
-        except httpx.TimeoutException as exc:
-            raise LLMUpstreamError("The LLM request timed out.") from exc
-        except httpx.HTTPError as exc:
-            raise LLMUpstreamError(
-                _redact(f"Could not reach the LLM provider: {type(exc).__name__}", secret)
-            ) from exc
+        response: Optional[httpx.Response] = None
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                if self._http is not None:
+                    response = self._http.post(url, headers=headers, json=body)
+                else:
+                    response = httpx.post(
+                        url, headers=headers, json=body, timeout=self._settings.timeout_s
+                    )
+            except httpx.TimeoutException as exc:
+                raise LLMUpstreamError("The LLM request timed out.") from exc
+            except httpx.HTTPError as exc:
+                raise LLMUpstreamError(
+                    _redact(f"Could not reach the LLM provider: {type(exc).__name__}", secret)
+                ) from exc
 
+            if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
+                break
+            delay = RATE_LIMIT_BASE_DELAY_S * (attempt + 1)
+            retry_after = response.headers.get("retry-after", "").strip()
+            if retry_after.isdigit():
+                delay = min(float(retry_after), 15.0)
+            time.sleep(delay)
+
+        assert response is not None
         if response.status_code >= 400:
             detail = _redact(response.text[:300], secret)
             raise LLMUpstreamError(
