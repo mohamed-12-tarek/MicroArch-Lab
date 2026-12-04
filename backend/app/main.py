@@ -23,6 +23,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .ai.routes import router as ai_router
 from .api.routes import router as api_router
 from .core.errors import MicroArchError
 
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(api_router)
+    app.include_router(ai_router)
 
     @app.get("/", include_in_schema=False)
     def root() -> dict:

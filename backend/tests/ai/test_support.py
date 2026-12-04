@@ -1,0 +1,66 @@
+# owner: AI
+from __future__ import annotations
+
+import pytest
+
+from app.ai.support import UnsupportedConstruct, analyze
+
+
+def test_python_signature_is_extracted():
+    sig = analyze("python", "def f(a: int, arr: list[int]) -> int:\n    arr[0] = a & 3\n    return a | 1")
+    assert [(p.name, p.kind) for p in sig.params] == [("a", "scalar"), ("arr", "array")]
+    assert sig.returns_value and "->" not in sig.source  # annotations stripped
+
+
+def test_c_signature_is_extracted():
+    sig = analyze("c", "#include <stdint.h>\nvoid g(int x[4], int k) { x[0] = x[1] - k; }")
+    assert [(p.name, p.kind, p.length_hint) for p in sig.params] == [("x", "array", 4), ("k", "scalar", None)]
+    assert not sig.returns_value
+
+
+@pytest.mark.parametrize("src", [
+    "import os\ndef f(a): return a",
+    "def f(a):\n    return len(a)",
+    "def f(a):\n    return a ** 2",
+    "def f(a):\n    return a << 1",
+    "def f(a):\n    return a == 1",
+    "def f(a):\n    x = [1, 2]\n    return a",
+    "def f(a):\n    return 1.5",
+    "def f(a):\n    return undefined_name",
+    "def f(arr):\n    x = arr\n    return arr[0]",
+    "def f(a):\n    for i in range(1000):\n        a = a + 1\n    return a",
+    "def f(a):\n    return a\ndef g(b):\n    return b",
+    "x = 1",
+    "def f(a, *rest):\n    return a",
+    "",
+])
+def test_python_rejections(src):
+    with pytest.raises(UnsupportedConstruct):
+        analyze("python", src)
+
+
+@pytest.mark.parametrize("src", [
+    "int f(int a) { return a * 3; }",
+    "int f(int *p) { return *p; }",
+    "int f(int a) { return a ^ 1; }",
+    "int f(int a) { return a << 1; }",
+    "int f(int a) { return a > 1; }",
+    "int f(int a) { while (a) { a = a - 1; } return a; }",
+    "int f(int a) { for (int i = 0; i < a; i++) { } return a; }",
+    "int f(int a) { return g(a); }",
+    "int g(int a) { return a; }\nint f(int a) { return g(a); }",
+    "#include <stdio.h>\nint f(int a) { return a; }",
+    'int f(int a) { return "x"[0]; }',
+    "int f(float a) { return 1; }",
+    "int f(int a) { int arr[3]; return a; }",
+    "int f(int a) { return &a; }",
+])
+def test_c_rejections(src):
+    with pytest.raises(UnsupportedConstruct):
+        analyze("c", src)
+
+
+def test_rejection_message_lists_what_is_supported():
+    with pytest.raises(UnsupportedConstruct) as info:
+        analyze("python", "def f(a, b):\n    return a * b")
+    assert "multiplication" in str(info.value) and "Supported:" in str(info.value)

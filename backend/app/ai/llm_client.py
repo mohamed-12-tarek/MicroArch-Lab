@@ -1,0 +1,138 @@
+# owner: AI
+"""Minimal LLM clients (Gemini and Groq) over plain HTTP with ``httpx``.
+
+The pipeline only needs one thing: ``complete(system, messages) -> str``.
+Tests inject a fake implementing the same protocol, so CI never needs a key.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, Optional, Protocol, Sequence
+
+import httpx
+
+from .config import LLMSettings, load_llm_settings
+from .errors import LLMUpstreamError
+
+Message = Dict[str, str]  # {"role": "user" | "assistant", "content": "..."}
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+
+
+class LLMClient(Protocol):
+    def complete(self, system: str, messages: Sequence[Message]) -> str: ...
+
+
+def _redact(text: str, secret: str) -> str:
+    return text.replace(secret, "***") if secret else text
+
+
+class _HttpClient:
+    def __init__(self, settings: LLMSettings, http_client: Optional[httpx.Client] = None):
+        self._settings = settings
+        self._http = http_client
+
+    def _post(self, url: str, headers: Dict[str, str], body: Dict[str, Any]) -> Dict[str, Any]:
+        secret = self._settings.api_key
+        try:
+            if self._http is not None:
+                response = self._http.post(url, headers=headers, json=body)
+            else:
+                response = httpx.post(
+                    url, headers=headers, json=body, timeout=self._settings.timeout_s
+                )
+        except httpx.TimeoutException as exc:
+            raise LLMUpstreamError("The LLM request timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise LLMUpstreamError(
+                _redact(f"Could not reach the LLM provider: {type(exc).__name__}", secret)
+            ) from exc
+
+        if response.status_code >= 400:
+            detail = _redact(response.text[:300], secret)
+            raise LLMUpstreamError(
+                f"LLM provider returned HTTP {response.status_code}: {detail}"
+            )
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise LLMUpstreamError("LLM provider returned a non-JSON body.") from exc
+
+
+class GeminiClient(_HttpClient):
+    def complete(self, system: str, messages: Sequence[Message]) -> str:
+        body = {
+            "system_instruction": {"parts": [{"text": system}]},
+            "contents": [
+                {
+                    "role": "model" if m["role"] == "assistant" else "user",
+                    "parts": [{"text": m["content"]}],
+                }
+                for m in messages
+            ],
+            "generationConfig": {"temperature": 0.2},
+        }
+        # The key goes in a header, never in the URL, so it cannot leak through
+        # exception messages or access logs.
+        data = self._post(
+            GEMINI_URL.format(model=self._settings.model),
+            {"x-goog-api-key": self._settings.api_key, "Content-Type": "application/json"},
+            body,
+        )
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(part.get("text", "") for part in parts)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMUpstreamError("Gemini returned no usable candidate.") from exc
+        if not text.strip():
+            raise LLMUpstreamError("Gemini returned an empty answer.")
+        return text
+
+
+class GroqClient(_HttpClient):
+    def complete(self, system: str, messages: Sequence[Message]) -> str:
+        body = {
+            "model": self._settings.model,
+            "temperature": 0.2,
+            "messages": [{"role": "system", "content": system}, *messages],
+        }
+        data = self._post(
+            GROQ_URL,
+            {
+                "Authorization": f"Bearer {self._settings.api_key}",
+                "Content-Type": "application/json",
+            },
+            body,
+        )
+        try:
+            text = data["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMUpstreamError("Groq returned no usable choice.") from exc
+        if not text.strip():
+            raise LLMUpstreamError("Groq returned an empty answer.")
+        return text
+
+
+def build_llm_client(
+    settings: LLMSettings, http_client: Optional[httpx.Client] = None
+) -> LLMClient:
+    if settings.provider == "gemini":
+        return GeminiClient(settings, http_client)
+    return GroqClient(settings, http_client)
+
+
+class LazyLLMClient:
+    """Reads the environment on first use.
+
+    That way a request the pre-checks reject ("multiplication is not
+    supported") answers normally even when no key is configured.
+    """
+
+    def __init__(self) -> None:
+        self._client: Optional[LLMClient] = None
+
+    def complete(self, system: str, messages: Sequence[Message]) -> str:
+        if self._client is None:
+            self._client = build_llm_client(load_llm_settings())
+        return self._client.complete(system, messages)
