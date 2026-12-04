@@ -1,4 +1,6 @@
-fastapi>=0.110
+# 0.142 adds native OpenTelemetry, which currently fails every TestClient
+# request with opentelemetry-api 1.46 (get_logger signature). Stay on 0.141.
+fastapi>=0.110,<0.142
 uvicorn[standard]>=0.29
 pydantic>=2.6
 python-multipart>=0.0.9
