@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo } from 'react';
 import { AssemblyEditor } from '../components/AssemblyEditor';
 import { FileUpload } from '../components/FileUpload';
 import { ErrorPanel } from '../components/ErrorPanel';
+import AiCompilerPanel from '../components/AiCompilerPanel';
 import CycleControls from '../components/CycleControls';
 import PipelineDiagram from '../components/PipelineDiagram';
 import RegisterViewer from '../components/RegisterViewer';
@@ -185,6 +186,8 @@ export function Simulator() {
             </p>
           </aside>
         </div>
+
+        <AiCompilerPanel onRunAssembly={runCode} />
 
         <ErrorPanel errors={errors} />
 

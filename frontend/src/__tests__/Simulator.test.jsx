@@ -5,12 +5,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Simulator } from '../pages/Simulator';
 import { simulateCode } from '../services/simulationApi';
+import { compileSource } from '../services/aiCompilerApi';
 import basicMock from '../mocks/simulate-success.json';
 
 vi.mock('../services/simulationApi', () => ({
   simulateCode: vi.fn(),
   simulateFile: vi.fn(),
 }));
+vi.mock('../services/aiCompilerApi', () => ({ compileSource: vi.fn() }));
 
 function registerCell(name) {
   return document.querySelector(`[data-register="${name}"]`);
@@ -34,6 +36,30 @@ describe('Simulator', () => {
     // A run starts on cycle 1, which is also the snapshot on screen.
     expect(screen.getByText('Cycle 1 / 7')).toBeInTheDocument();
     expect(registerCell('R1')).toHaveTextContent('0');
+  });
+
+  it('shows the AI Compiler panel and runs its assembly in the simulator', async () => {
+    vi.mocked(simulateCode).mockResolvedValue(basicMock);
+    vi.mocked(compileSource).mockResolvedValue({
+      success: true,
+      assembly: 'ADDI R1, R0, 10',
+      cycles_before: 5,
+      cycles_after: 5,
+      stalls_before: 0,
+      stalls_after: 0,
+      hazards: [],
+      warnings: [],
+      verification: { status: 'passed', reason: null, cases_checked: 7 },
+      errors: [],
+    });
+    render(<Simulator />);
+
+    fireEvent.change(screen.getByLabelText('Source code'), { target: { value: 'def f(): return 10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Compile' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Run in simulator' }));
+
+    await waitFor(() => expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10'));
+    expect(await screen.findByText('Cycle 1 / 7')).toBeInTheDocument();
   });
 
   it('renders parse errors in ErrorPanel and highlights the source line', async () => {
