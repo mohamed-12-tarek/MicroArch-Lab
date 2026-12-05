@@ -706,6 +706,48 @@ class TestServiceIntegration:
         assert response.final_state.registers["R2"] == 15
         assert response.final_state.registers["R3"] == 15
 
+    def test_directives_initialize_memory_through_the_service(self):
+        response = service.simulate_code(
+            ".data\n"
+            "first: .word 10\n"
+            "second: .word 20\n"
+            ".text\n"
+            "LW R1, first(R0)\n"
+            "LW R2, second(R0)\n"
+            "NOP\n"
+            "ADD R3, R1, R2"
+        )
+
+        assert response.success is True
+        assert response.total_cycles == 8
+        assert response.stall_count == 0
+        assert response.forward_count == 1
+        assert response.final_state.registers["R3"] == 30
+        assert response.final_state.memory == {"0": 10, "4": 20}
+
+    def test_word_values_are_visible_from_the_first_cycle(self):
+        response = service.simulate_code(
+            ".data\n.word 0xFFFFFFFF\n.text\nLW R1, 0(R0)"
+        )
+
+        assert response.success is True
+        assert response.final_state.registers["R1"] == -1
+        assert response.history[0].memory == {"0": -1}
+
+    def test_xor_and_shifts_through_the_service(self):
+        response = service.simulate_code(
+            "ADDI R1, R0, 6\n"
+            "XORI R2, R1, 3\n"
+            "SLL R3, R1, 1\n"
+            "SRL R4, R2, 1\n"
+            "SRA R5, R3, 2"
+        )
+
+        assert response.success is True
+        registers = response.final_state.registers
+        assert (registers["R1"], registers["R2"], registers["R3"]) == (6, 5, 12)
+        assert (registers["R4"], registers["R5"]) == (2, 3)
+
     def test_simulation_error_becomes_success_false_with_line(self):
         response = service.simulate_code("ADDI R1, R0, 2\nLW R2, 0(R1)")
 

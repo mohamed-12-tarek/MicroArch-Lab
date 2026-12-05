@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from app.core.instruction import BRANCH_OPCODES, Instruction
+from app.core.instruction import BRANCH_OPCODES, SHIFT_OPCODES, Instruction
 
 
 @dataclass(frozen=True)
@@ -72,9 +72,39 @@ class ControlUnit:
                 mem_to_reg=False
             )
 
+        elif opcode == "XOR":
+            return ControlSignals(
+                alu_op="XOR",
+                alu_src=False,
+                reg_write=True,
+                mem_read=False,
+                mem_write=False,
+                mem_to_reg=False
+            )
+
         elif opcode == "ADDI":
             return ControlSignals(
                 alu_op="ADD",
+                alu_src=True,
+                reg_write=True,
+                mem_read=False,
+                mem_write=False,
+                mem_to_reg=False
+            )
+
+        elif opcode == "XORI":
+            return ControlSignals(
+                alu_op="XOR",
+                alu_src=True,
+                reg_write=True,
+                mem_read=False,
+                mem_write=False,
+                mem_to_reg=False
+            )
+
+        elif opcode in SHIFT_OPCODES:
+            return ControlSignals(
+                alu_op=opcode,
                 alu_src=True,
                 reg_write=True,
                 mem_read=False,

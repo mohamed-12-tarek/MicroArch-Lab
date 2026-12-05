@@ -17,7 +17,7 @@ pytest --cov=app            # with coverage
 | Unit | one component in isolation, with test doubles | `test_alu`, `test_registers`, `test_memory`, `test_control_unit`, `test_processor`, `test_instruction`, `test_parser`, `test_pipeline_state`, `test_hazard_unit`, `test_history` |
 | Engine | one cycle at a time and whole small programs | `test_cycle_engine` |
 | Runner | the `run_simulation` loop (with a `FakeEngine`) and real programs | `test_pipeline` |
-| Golden | the ten example programs against hand-computed numbers | `test_golden_programs`, `golden/expected_results.json` |
+| Golden | the eleven example programs against hand-computed numbers | `test_golden_programs`, `golden/expected_results.json` |
 | Reference | 200 seeded random programs vs. a sequential interpreter | `test_golden_programs` |
 | API / E2E | JSON contract, uploads, every example through HTTP | `test_api` (M1), `test_e2e` |
 
@@ -53,6 +53,10 @@ snapshots independent from later state, stall structure.
   backward loops, signed `BLT`/`BGE`, branch operands forwarded, target
   `instruction_count` ends the program, infinite loop hits the 1000-cycle
   limit.
+* **`XOR` / shifts:** ALU results incl. sign behaviour of `SRA` and unsigned
+  `SRL`, immediate shift amount 0..31, shift operands forwarded.
+* **Directives:** `.word` data written before cycle 1, data labels as memory
+  offsets, `.text`/`.data` separation enforced.
 * **Errors:** unaligned / out-of-range / negative address -> `SimulationError`
   with the source line.
 * **Service:** `engine == "real"`, response shape, error response.
@@ -68,6 +72,7 @@ snapshots independent from later state, stall structure.
 | `load_use.asm` | 9 | 1 | 2 | R3=40, memory `{"0": 40}` |
 | `forwarding.asm` | 8 | 0 | 3 | R1=1 R2=2 R3=4 R4=8 |
 | `branches.asm` | 30 | 0 | 7 | R2=15 R3=15 (4 taken branches) |
+| `directives.asm` | 8 | 0 | 1 | R1=10 R2=20 R3=30, memory `{"0": 10, "4": 20}` |
 | `nop_and_r0.asm` | 8 | 0 | 0 | R2=7 |
 | `error_unsupported_opcode.asm` | - | - | - | parse error, line 2 |
 | `error_memory_alignment.asm` | - | - | - | simulation error, line 2 |

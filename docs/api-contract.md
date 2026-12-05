@@ -82,7 +82,7 @@ success and failure, so the frontend never has to branch on which keys exist.
 | Field | Type | Meaning |
 |---|---|---|
 | `success` | bool | `false` ⇒ `errors` is non-empty and `history` is empty |
-| `total_cycles` | int | `N + 4 + number_of_stalls`; equals `len(history)` |
+| `total_cycles` | int | Straight-line `N + 4 + stalls`; with branches `executed + 4 + stalls + 2 × taken`. Equals `len(history)` |
 | `stall_count` | int | Load-Use stalls (the only kind) |
 | `forward_count` | int | Sum of `len(cycle.forwards)` |
 | `instructions` | array | The parsed program (see §3) |
@@ -141,6 +141,8 @@ Only *transport* problems use a non-200 status: `400` (file type / encoding),
 * For `BEQ` / `BNE` / `BLT` / `BGE`, `rs1` and `rs2` are the compared registers
   and `immediate` is the absolute target instruction index (labels are resolved
   by the parser, so the API never sees them).
+* For `XORI`, `immediate` is the XOR constant; for `SLL` / `SRL` / `SRA`,
+  `immediate` is the shift amount (`0..31`).
 
 ---
 
@@ -170,7 +172,8 @@ Only *transport* problems use a non-200 status: `400` (file type / encoding),
   (bubble) during that cycle.
 * `registers` always contains **all 32 registers** `R0..R31` (a snapshot, not a
   reference). `R0` is always `0`.
-* `memory` only contains addresses that were written; JSON keys are strings.
+* `memory` only contains addresses that were written (by `SW` or `.word`);
+  JSON keys are strings.
 * `completed` = how many instructions have finished WB so far.
 * `forwards` is **always present**, even when empty. Shape is fixed:
 

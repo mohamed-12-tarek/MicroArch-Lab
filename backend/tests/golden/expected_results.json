@@ -47,6 +47,20 @@
     },
     "memory": {}
   },
+  "directives.asm": {
+    "cycles": 8,
+    "stalls": 0,
+    "forwards": 1,
+    "registers": {
+      "R1": 10,
+      "R2": 20,
+      "R3": 30
+    },
+    "memory": {
+      "0": 10,
+      "4": 20
+    }
+  },
   "memory.asm": {
     "cycles": 8,
     "stalls": 0,
