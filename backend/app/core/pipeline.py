@@ -96,6 +96,7 @@ def run_simulation(
     max_cycles: int = MAX_CYCLES,
     processor: Optional[Any] = None,
     engine: Optional[Any] = None,
+    initial_memory: Optional[Sequence[tuple[int, int]]] = None,
 ) -> SimulationResult:
     """Run ``instructions`` through the 5-stage pipeline.
 
@@ -108,6 +109,9 @@ def run_simulation(
     processor / engine:
         Optional injection points used by the tests (e.g. a ``FakeEngine``).
         In production both are created here.
+    initial_memory:
+        ``(byte address, value)`` pairs from ``.word`` directives.  They are
+        written before the first cycle, so the program sees them from cycle 1.
 
     Raises
     ------
@@ -117,6 +121,9 @@ def run_simulation(
     """
     if processor is None:
         processor = Processor()
+    if initial_memory:
+        for address, value in initial_memory:
+            processor.store(int(address), int(value))
     if engine is None:
         engine = CycleEngine(processor, list(instructions))
 

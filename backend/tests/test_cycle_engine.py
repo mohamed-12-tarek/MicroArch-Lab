@@ -28,11 +28,15 @@ class FakeInstruction:
     def source_registers(self):
         if self.opcode == "NOP":
             return []
-        regs = (self.rs1,) if self.opcode in ("ADDI", "LW") else (self.rs1, self.rs2)
+        one_source = ("ADDI", "XORI", "LW", "SLL", "SRL", "SRA")
+        regs = (self.rs1,) if self.opcode in one_source else (self.rs1, self.rs2)
         return [r for r in regs if r]
 
     def destination_register(self):
-        writes = ("ADD", "SUB", "AND", "OR", "ADDI", "LW")
+        writes = (
+            "ADD", "SUB", "AND", "OR", "XOR", "ADDI", "XORI",
+            "SLL", "SRL", "SRA", "LW",
+        )
         return self.rd if self.opcode in writes else None
 
     @property
@@ -56,8 +60,12 @@ class FakeControlSignals:
 
 # (alu_op, alu_src, reg_write, mem_read, mem_write, mem_to_reg)
 SIGNALS = {
-    **{op: (op, False, True) for op in ("ADD", "SUB", "AND", "OR")},
+    **{op: (op, False, True) for op in ("ADD", "SUB", "AND", "OR", "XOR")},
     "ADDI": ("ADD", True, True),
+    "XORI": ("XOR", True, True),
+    "SLL": ("SLL", True, True),
+    "SRL": ("SRL", True, True),
+    "SRA": ("SRA", True, True),
     "LW": ("ADD", True, True, True, False, True),
     "SW": ("ADD", True, False, False, True),
     "NOP": (),
@@ -70,6 +78,10 @@ ALU = {
     "SUB": lambda a, b: a - b,
     "AND": lambda a, b: a & b,
     "OR": lambda a, b: a | b,
+    "XOR": lambda a, b: a ^ b,
+    "SLL": lambda a, b: a << b,
+    "SRL": lambda a, b: (a & 0xFFFFFFFF) >> b,
+    "SRA": lambda a, b: a >> b,
 }
 
 
@@ -139,6 +151,10 @@ def sw(rs2, address):
 
 def branch(op, rs1, rs2, target):
     return FakeInstruction(op, rs1=rs1, rs2=rs2, immediate=target)
+
+
+def immediate_alu(op, rd, rs1, immediate):
+    return FakeInstruction(op, rd, rs1, immediate=immediate)
 
 
 def program(*instructions):
@@ -290,6 +306,44 @@ def test_results(instructions, expected, memory):
     processor, _, _ = run_program(instructions)
     check_registers(processor, expected)
     assert {a: processor.memory.get(a) for a in memory} == memory
+
+
+# ---------------- XOR and shifts ----------------
+
+def test_xor_and_shift_instructions_execute():
+    instructions = program(
+        addi("R1", 6),
+        addi("R2", 2),
+        alu("XOR", "R3", "R1", "R2"),
+        immediate_alu("SLL", "R4", "R1", 2),
+        immediate_alu("SRA", "R5", "R1", 1),
+        addi("R6", -8),
+        immediate_alu("SRL", "R7", "R6", 28),
+        immediate_alu("XORI", "R8", "R1", 0x0F),
+    )
+
+    processor, history, _ = run_program(instructions)
+
+    check_registers(
+        processor,
+        {"R1": 6, "R2": 2, "R3": 4, "R4": 24, "R5": 3, "R6": -8, "R7": 15, "R8": 9},
+    )
+    assert len(history) == len(instructions) + 4
+
+
+def test_shift_operand_is_forwarded():
+    instructions = program(
+        addi("R1", 1),
+        addi("R2", 4),
+        immediate_alu("SLL", "R3", "R1", 3),
+        immediate_alu("SRL", "R4", "R3", 2),
+        immediate_alu("SRA", "R5", "R4", 1),
+    )
+
+    processor, history, _ = run_program(instructions)
+
+    check_registers(processor, {"R3": 8, "R4": 2, "R5": 1})
+    assert sum(len(state.forwards) for state in history) == 3
 
 
 # ---------------- Branches (control hazards) ----------------

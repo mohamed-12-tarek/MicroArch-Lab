@@ -29,8 +29,28 @@ def control_unit():
             ControlSignals("OR", False, True, False, False, False)
         ),
         (
+            "XOR",
+            ControlSignals("XOR", False, True, False, False, False)
+        ),
+        (
             "ADDI",
             ControlSignals("ADD", True, True, False, False, False)
+        ),
+        (
+            "XORI",
+            ControlSignals("XOR", True, True, False, False, False)
+        ),
+        (
+            "SLL",
+            ControlSignals("SLL", True, True, False, False, False)
+        ),
+        (
+            "SRL",
+            ControlSignals("SRL", True, True, False, False, False)
+        ),
+        (
+            "SRA",
+            ControlSignals("SRA", True, True, False, False, False)
         ),
         (
             "LW",

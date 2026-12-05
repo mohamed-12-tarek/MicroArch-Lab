@@ -13,7 +13,7 @@ cd frontend && npm test
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest -q` | **572 passed, 0 failed, 0 skipped** |
+| Backend | `python -m pytest -q` | **682 passed, 0 failed, 0 skipped** |
 | Frontend | `npm test` | **61 passed in 13 files, 0 failed** |
 | Production build | `npm run build` | ✅ `vite build` succeeds |
 
@@ -25,22 +25,22 @@ covered by two normal tests instead (see §6).
 
 | File | Owner | Tests |
 |---|---|---|
-| `test_alu.py` | M3 | 9 |
+| `test_alu.py` | M3 | 18 |
 | `test_registers.py` | M3 | 9 |
 | `test_memory.py` | M3 | 8 |
-| `test_control_unit.py` | M3 | 12 |
+| `test_control_unit.py` | M3 | 22 |
 | `test_processor.py` | M3 | 12 |
-| `test_instruction.py` | M2 | 20 |
-| `test_parser.py` | M2 | 45 |
+| `test_instruction.py` | M2 | 38 |
+| `test_parser.py` | M2 | 85 |
 | `test_pipeline_state.py` | M4 | 9 |
-| `test_cycle_engine.py` | M4 | 42 |
+| `test_cycle_engine.py` | M4 | 54 |
 | `test_hazard_unit.py` | M5 | 19 |
 | `test_history.py` | M5 | 14 |
-| `test_pipeline.py` | M5 | 63 |
-| `test_golden_programs.py` | M5 | 228 (incl. 200 random programs) |
-| `test_e2e.py` | M5 | 38 |
+| `test_pipeline.py` | M5 | 70 |
+| `test_golden_programs.py` | M5 | 234 (incl. 200 random programs) |
+| `test_e2e.py` | M5 | 46 |
 | `test_api.py` | M1 | 44 |
-| **Total** | | **572** |
+| **Total** | | **682** |
 
 ## 3. Frontend tests per file
 
@@ -66,7 +66,7 @@ stubs; they are real tests now and run in CI.
 
 ## 4. Golden programs
 
-All nine example programs match `backend/tests/golden/expected_results.json`
+All eleven example programs match `backend/tests/golden/expected_results.json`
 (cycles, stalls, forwards, registers, memory, error line and type), both through
 the runner and through the two API endpoints.
 
@@ -78,6 +78,8 @@ the runner and through the two API endpoints.
 | `arithmetic.asm` | 10 | 0 | 3 |
 | `memory.asm` | 8 | 0 | 3 |
 | `load_use.asm` | 9 | 1 | 2 |
+| `branches.asm` | 30 | 0 | 7 |
+| `directives.asm` | 8 | 0 | 1 |
 | `nop_and_r0.asm` | 8 | 0 | 0 |
 | `error_unsupported_opcode.asm` | – | – | – (parse error, line 2) |
 | `error_memory_alignment.asm` | – | – | – (simulation error, line 2) |

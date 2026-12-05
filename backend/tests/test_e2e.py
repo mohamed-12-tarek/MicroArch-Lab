@@ -16,6 +16,7 @@ EXAMPLE_NAMES = (
     "independent.asm",
     "arithmetic.asm",
     "branches.asm",
+    "directives.asm",
     "memory.asm",
     "load_use.asm",
     "forwarding.asm",

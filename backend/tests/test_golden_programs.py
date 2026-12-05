@@ -28,6 +28,7 @@ EXAMPLE_NAMES = (
     "independent.asm",
     "arithmetic.asm",
     "branches.asm",
+    "directives.asm",
     "memory.asm",
     "load_use.asm",
     "forwarding.asm",
@@ -63,7 +64,7 @@ def test_golden_program_results(name, golden_results, example_code):
     parsed = parse(example_code(name))
     assert parsed.success
 
-    result = run_simulation(parsed.instructions)
+    result = run_simulation(parsed.instructions, initial_memory=parsed.data)
 
     assert result.total_cycles == expected["cycles"]
     assert result.stall_count == expected["stalls"]
@@ -88,7 +89,8 @@ def test_golden_cycle_formula(name, golden_results, example_code):
 
 @pytest.mark.parametrize("name", SUCCESS_NAMES)
 def test_golden_history_length_and_r0(name, golden_results, example_code):
-    result = run_simulation(parse(example_code(name)).instructions)
+    parsed = parse(example_code(name))
+    result = run_simulation(parsed.instructions, initial_memory=parsed.data)
 
     assert len(result.history) == golden_results[name]["cycles"]
     for cycle in result.history:
@@ -115,7 +117,7 @@ def test_golden_errors(name, golden_results, example_code):
     else:
         assert parsed.success
         with pytest.raises(SimulationError) as info:
-            run_simulation(parsed.instructions)
+            run_simulation(parsed.instructions, initial_memory=parsed.data)
         assert info.value.line == expected["line"]
         assert expected["message"] in str(info.value)
 
@@ -257,7 +259,7 @@ def test_pipeline_matches_reference_interpreter(index):
     assert parsed.success, [e.to_dict() for e in parsed.errors]
     instructions = parsed.instructions
 
-    result = run_simulation(instructions)
+    result = run_simulation(instructions, initial_memory=parsed.data)
     ref_registers, ref_memory = reference_run(instructions)
     ref_stalls, ref_forwards = reference_timing(instructions)
 

@@ -101,7 +101,9 @@ def simulate_code(code: str) -> SimulationResponse:
         )
 
     try:
-        raw_result = _run_simulation(parsed.instructions)
+        raw_result = _run_simulation(
+            parsed.instructions, initial_memory=parsed.data
+        )
     except SimulationError as exc:
         return _error_response([exc.to_dict()], engine="real")
     except MicroArchError as exc:
