@@ -1,12 +1,17 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from app.core.instruction import Instruction
+from app.core.instruction import BRANCH_OPCODES, Instruction
 
 
 @dataclass(frozen=True)
 class ControlSignals:
-    """Control signals generated for one instruction."""
+    """Control signals generated for one instruction.
+
+    ``branch`` is the branch mnemonic for BEQ/BNE/BLT/BGE and ``None`` for
+    every other instruction.  A branch writes no register and reads memory
+    never, so all the other signals are false.
+    """
 
     alu_op: Optional[str]
     alu_src: bool
@@ -14,6 +19,7 @@ class ControlSignals:
     mem_read: bool
     mem_write: bool
     mem_to_reg: bool
+    branch: Optional[str] = None
 
 
 class ControlUnit:
@@ -94,6 +100,17 @@ class ControlUnit:
                 mem_read=False,
                 mem_write=True,
                 mem_to_reg=False
+            )
+
+        elif opcode in BRANCH_OPCODES:
+            return ControlSignals(
+                alu_op=None,
+                alu_src=False,
+                reg_write=False,
+                mem_read=False,
+                mem_write=False,
+                mem_to_reg=False,
+                branch=opcode
             )
 
         elif opcode == "NOP":

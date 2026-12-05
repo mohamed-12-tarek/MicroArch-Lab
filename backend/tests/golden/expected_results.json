@@ -37,6 +37,16 @@
     },
     "memory": {}
   },
+  "branches.asm": {
+    "cycles": 30,
+    "stalls": 0,
+    "forwards": 7,
+    "registers": {
+      "R2": 15,
+      "R3": 15
+    },
+    "memory": {}
+  },
   "memory.asm": {
     "cycles": 8,
     "stalls": 0,

@@ -15,6 +15,7 @@ EXAMPLE_NAMES = (
     "basic.asm",
     "independent.asm",
     "arithmetic.asm",
+    "branches.asm",
     "memory.asm",
     "load_use.asm",
     "forwarding.asm",
@@ -94,6 +95,8 @@ def test_simulate_and_upload_give_identical_results(name, client, example_code, 
 def test_history_shape_for_every_cycle(name, client, example_code, golden_results):
     body = _simulate(client, example_code(name))
     program_size = len(body["instructions"])
+    # branches.asm loops: instructions reach WB once per iteration.
+    executed = 18 if name == "branches.asm" else program_size
 
     for index, cycle in enumerate(body["history"], start=1):
         assert cycle["cycle"] == index
@@ -101,14 +104,18 @@ def test_history_shape_for_every_cycle(name, client, example_code, golden_result
         assert isinstance(cycle["forwards"], list)
         assert len(cycle["registers"]) == 32
         assert cycle["registers"]["R0"] == 0
-        assert 0 <= cycle["completed"] <= program_size
+        assert 0 <= cycle["completed"] <= executed
         for event in cycle["forwards"]:
             assert set(event) == {"register", "from_stage", "from_instruction", "to_instruction"}
             assert event["from_stage"] in ("MEM", "WB")
             assert event["register"] != "R0"
 
-    assert body["history"][-1]["completed"] == program_size
-    assert body["total_cycles"] == program_size + 4 + body["stall_count"]
+    assert body["history"][-1]["completed"] == executed
+    if name == "branches.asm":
+        # 4 taken branches x 2 flushed cycles.
+        assert body["total_cycles"] == executed + 4 + 2 * 4 + body["stall_count"]
+    else:
+        assert body["total_cycles"] == program_size + 4 + body["stall_count"]
 
 
 def test_basic_forwards_land_in_cycle_five(client, example_code):

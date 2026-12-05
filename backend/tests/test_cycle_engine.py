@@ -51,6 +51,7 @@ class FakeControlSignals:
     mem_read: bool = False
     mem_write: bool = False
     mem_to_reg: bool = False
+    branch: str = None
 
 
 # (alu_op, alu_src, reg_write, mem_read, mem_write, mem_to_reg)
@@ -60,6 +61,8 @@ SIGNALS = {
     "LW": ("ADD", True, True, True, False, True),
     "SW": ("ADD", True, False, False, True),
     "NOP": (),
+    **{op: (None, False, False, False, False, False, op)
+       for op in ("BEQ", "BNE", "BLT", "BGE")},
 }
 
 ALU = {
@@ -132,6 +135,10 @@ def lw(rd, address):
 
 def sw(rs2, address):
     return FakeInstruction("SW", rs1="R0", rs2=rs2, immediate=address)
+
+
+def branch(op, rs1, rs2, target):
+    return FakeInstruction(op, rs1=rs1, rs2=rs2, immediate=target)
 
 
 def program(*instructions):
@@ -283,6 +290,108 @@ def test_results(instructions, expected, memory):
     processor, _, _ = run_program(instructions)
     check_registers(processor, expected)
     assert {a: processor.memory.get(a) for a in memory} == memory
+
+
+# ---------------- Branches (control hazards) ----------------
+
+def test_taken_branch_skips_the_next_instruction():
+    instructions = program(
+        addi("R1", 0), branch("BEQ", "R1", "R0", 3), addi("R2", 99), addi("R3", 7)
+    )
+
+    processor, history, _ = run_program(instructions)
+
+    check_registers(processor, {"R1": 0, "R2": 0, "R3": 7})
+    assert len(history) == 9  # 3 executed + 4 fill + 2 flushed
+
+
+def test_not_taken_branch_falls_through():
+    instructions = program(
+        addi("R1", 1), branch("BEQ", "R1", "R0", 3), addi("R2", 99), addi("R3", 7)
+    )
+
+    processor, history, _ = run_program(instructions)
+
+    check_registers(processor, {"R1": 1, "R2": 99, "R3": 7})
+    assert len(history) == 8  # 4 executed + 4 fill
+
+
+def test_taken_branch_flushes_if_and_id():
+    instructions = program(
+        addi("R1", 0), branch("BEQ", "R1", "R0", 3), addi("R2", 5), addi("R3", 9)
+    )
+
+    _, history, _ = run_program(instructions)
+
+    branch_cycle = next(
+        state for state in history
+        if state.EX is not None and state.EX.instruction.opcode == "BEQ"
+    )
+    assert branch_cycle.ID is None and branch_cycle.IF is None
+
+
+def test_backward_branch_loops_until_the_condition_fails():
+    instructions = program(
+        addi("R1", 5),
+        addi("R2", 0),
+        add("R2", "R2", "R1"),
+        addi("R1", -1, rs1="R1"),
+        branch("BNE", "R1", "R0", 2),
+        add("R3", "R2", "R0"),
+    )
+
+    processor, history, final_state = run_program(instructions)
+
+    check_registers(processor, {"R1": 0, "R2": 15, "R3": 15})
+    assert final_state.is_empty()
+    assert sum(bool(state.stall) for state in history) == 0
+    assert len(history) == 30  # 18 executed + 4 fill + 4 taken branches x 2
+    assert len(events_of(history)) == 7
+
+
+def test_branch_operands_are_forwarded():
+    instructions = program(
+        addi("R1", 5),
+        addi("R2", 5),
+        branch("BEQ", "R1", "R2", 4),
+        addi("R3", 99),
+        addi("R4", 7),
+    )
+
+    processor, history, _ = run_program(instructions)
+
+    check_registers(processor, {"R3": 0, "R4": 7})
+    events = [e for e in events_of(history) if e["to_instruction"] == 2]
+    assert {e["register"] for e in events} == {"R1", "R2"}
+
+
+@pytest.mark.parametrize("op, left, right, taken", [
+    ("BLT", -1, 1, True),
+    ("BGE", -1, 1, False),
+    ("BGE", 1, 1, True),
+    ("BLT", 1, 1, False),
+])
+def test_signed_branch_comparisons(op, left, right, taken):
+    instructions = program(
+        addi("R1", left),
+        addi("R2", right),
+        branch(op, "R1", "R2", 4),
+        addi("R3", 99),
+        addi("R4", 7),
+    )
+
+    processor, _, _ = run_program(instructions)
+
+    assert processor.read_reg("R3") == (0 if taken else 99)
+    assert processor.read_reg("R4") == 7
+
+
+def test_branch_can_target_program_exit():
+    processor, history, final_state = run_program(program(branch("BEQ", "R0", "R0", 1)))
+
+    assert len(history) == 5
+    assert final_state.is_empty()
+    check_registers(processor, {"R0": 0})
 
 
 # ---------------- Stage movement ----------------

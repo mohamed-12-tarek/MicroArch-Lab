@@ -35,7 +35,8 @@ are ever accessed, so every address must be a multiple of 4.
 
 ```text
 program   := statement*
-statement := opcode operands? comment?
+statement := label* opcode operands? comment? | label
+label     := identifier ':'
 comment   := ('#' | ';') any text
 ```
 
@@ -46,7 +47,8 @@ comment   := ('#' | ';') any text
 | Separators | operands are separated by commas; whitespace around them is optional |
 | Comments | start with `#` or `;` and run to the end of the line |
 | Encoding | UTF-8; a leading byte-order mark is tolerated |
-| Length | at most **200** statements (`MAX_INSTRUCTIONS`); an empty program is an error |
+| Labels | `name:` names the next instruction; a label may stand alone or share a line (`loop: ADD ...`). Labels are case-sensitive, must be unique, and do **not** count toward the 200-instruction limit |
+| Length | at most **200** instructions (`MAX_INSTRUCTIONS`); an empty program is an error |
 | Errors | **all** bad lines are reported, at most one error per line |
 
 ## 3. Operands
@@ -78,6 +80,21 @@ offset(base)          e.g.  0(R0), 4(R2), -4(R5)
 `offset` is an immediate (same range as above) and `base` is a register. The
 offset may not be empty: `(R2)` is rejected.
 
+### Branch targets
+
+```text
+label                 e.g.  loop
+instruction index     e.g.  4        (0-based, as shown in the timeline)
+instruction_count     e.g.  7        (leaves the program)
+```
+
+A branch target is **absolute**, not PC-relative: `BEQ R1, R2, 4` jumps to
+instruction 4. A label resolves to the instruction that follows it, so a
+forward reference is allowed. The target must be in `0 … instruction_count`;
+branching to `instruction_count` means "fall off the end" and is a clean way to
+skip trailing code or exit early. A label defined at the end of the file also
+resolves to `instruction_count`.
+
 ## 4. Instruction set
 
 | Mnemonic | Form | Operation |
@@ -89,6 +106,10 @@ offset may not be empty: `(R2)` is rejected.
 | `ADDI` | `ADDI rd, rs1, imm` | `rd ← wrap32(rs1 + imm)` |
 | `LW` | `LW rd, imm(rs1)` | `rd ← mem[wrap32(rs1 + imm)]` |
 | `SW` | `SW rs2, imm(rs1)` | `mem[wrap32(rs1 + imm)] ← rs2` |
+| `BEQ` | `BEQ rs1, rs2, target` | branch to `target` if `rs1 == rs2` |
+| `BNE` | `BNE rs1, rs2, target` | branch to `target` if `rs1 != rs2` |
+| `BLT` | `BLT rs1, rs2, target` | branch to `target` if `rs1 < rs2` (signed) |
+| `BGE` | `BGE rs1, rs2, target` | branch to `target` if `rs1 >= rs2` (signed) |
 | `NOP` | `NOP` | does nothing, but still occupies the pipeline for five cycles |
 
 `wrap32` keeps the low 32 bits and interprets them as a signed two's-complement
@@ -105,9 +126,12 @@ The JSON response exposes the decoded fields (`instruction_id`, `opcode`, `rd`,
 | `ADDI` | destination | first source | – | addend |
 | `LW` | destination | base register | – | offset |
 | `SW` | – | base register | value register | offset |
+| `BEQ` `BNE` `BLT` `BGE` | – | first source | second source | target (instruction index) |
 | `NOP` | – | – | – | – |
 
-`SW` and `NOP` write no register (`destination_register()` returns `None`).
+`SW`, `NOP` and all four branches write no register
+(`destination_register()` returns `None`). A branch stores its target in
+`immediate`; `rd` is `None`.
 
 ## 5. Data memory
 
@@ -125,16 +149,19 @@ Every instruction goes through the same five stages, one stage per cycle:
 
 | Stage | What happens |
 |---|---|
-| **IF** | the next instruction is fetched (program order) |
+| **IF** | the next instruction is fetched from `PC`; a taken branch moves `PC` |
 | **ID** | operands are decoded and source registers are read |
-| **EX** | ALU operation, or address calculation for `LW` / `SW` |
+| **EX** | ALU operation, address calculation for `LW` / `SW`, or branch comparison |
 | **MEM** | `LW` reads data memory, `SW` writes it |
 | **WB** | the result is written back to `rd` (`R0` writes are dropped) |
 
 * An instruction advances **at most one stage per cycle**; at most one
   instruction starts per cycle.
-* With `N` instructions and `S` load-use stalls:
+* Straight-line code with `N` instructions and `S` load-use stalls:
   `total_cycles = N + 4 + S`.
+* With branches: `total_cycles = executed + 4 + S + 2 × T`, where `executed`
+  is the number of instructions that actually reach `WB` (it can exceed `N`
+  when a backward branch loops) and `T` is the number of **taken** branches.
 * The timeline stops as soon as the pipeline is empty; that trailing empty
   cycle is not reported, so the last snapshot shows the final instruction in
   `WB` with `IF`–`MEM` already empty.
@@ -152,6 +179,20 @@ Every instruction goes through the same five stages, one stage per cycle:
   visible (the `LW` is in `EX`), with `stall.instruction_id`, the register and
   the message.
 
+### Control hazards (branches)
+
+* A branch is resolved in **EX**, where its two operands are compared. Until
+  then the fetch unit has already fetched the two following instructions.
+* When the branch is **not taken**, nothing happens: the next instruction is
+  already in `ID` and the pipeline continues normally.
+* When the branch is **taken**, the instructions in `ID` and `IF` are wrong.
+  Both are squashed (reported as empty stage slots for that cycle) and `PC` is
+  set to the branch target, so the target is fetched in the next cycle. This
+  costs **exactly two cycles** per taken branch, whatever the distance.
+* A branch writes no register and never needs a load-use stall; its operands
+  are forwarded from `MEM`/`WB` exactly like ALU operands.
+* A loop that never terminates is stopped by the normal 1000-cycle limit.
+
 ## 7. Errors
 
 Parse errors are data (`success: false`, `type: "parse"`) and never stop the
@@ -168,6 +209,10 @@ parser before all lines are checked:
 | `Invalid immediate: abc` |
 | `Immediate out of range (-32768..32767): 40000` |
 | `Invalid memory operand: 4 (expected offset(register), e.g. 4(R2))` |
+| `Unknown label: nowhere` |
+| `Duplicate label: loop` |
+| `Invalid branch target: 4x (expected a label or a 0-based instruction index)` |
+| `Branch target out of range (0..7): 9` |
 
 Simulation errors also answer `success: false` (`type: "simulation"`) with the
 source line:
@@ -222,6 +267,26 @@ I3                     IF   ID*  ID   EX   MEM  WB
 * Cycle 7: `ADD` enters `EX` with `R2` forwarded from `WB`.
 * Final state: `R1 = R2 = R3 = 40`, `memory = {"0": 40}`.
 
+`examples/branches.asm` — a counted loop; 18 instructions executed, 4 taken
+branches, 30 cycles:
+
+```text
+ADDI R1, R0, 5       # counter
+ADDI R2, R0, 0       # sum
+loop:
+ADD  R2, R2, R1
+ADDI R1, R1, -1
+BNE  R1, R0, loop    # taken 4 times, not taken on the last pass
+ADDI R3, R2, 0
+```
+
+* The four times `BNE` falls through the program continues straight into
+  `ADDI R3`; each time it is taken, `IF` and `ID` are flushed and the next
+  cycle fetches `loop` again.
+* 18 executed instructions (6 + 3 × 4) + 4 fill cycles + 2 × 4 flush cycles
+  = **30 cycles**; no load-use stalls.
+* Final state: `R2 = R3 = 15`, `R1 = 0`.
+
 ## 10. Tests that pin this document
 
 | Area | Tests |
@@ -230,6 +295,7 @@ I3                     IF   ID*  ID   EX   MEM  WB
 | arithmetic / wrap-around | `backend/tests/test_alu.py`, `test_processor.py` |
 | `R0`, memory | `backend/tests/test_registers.py`, `test_memory.py` |
 | timing, stall placement | `backend/tests/test_cycle_engine.py`, `test_pipeline.py` |
+| labels, branch targets, branch timing | `backend/tests/test_parser.py`, `test_cycle_engine.py` |
 | every example program | `backend/tests/test_golden_programs.py`, `golden/expected_results.json` |
 
 `backend/tests/golden/expected_results.json` is the source of truth for the

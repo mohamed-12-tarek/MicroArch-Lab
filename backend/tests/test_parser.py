@@ -17,7 +17,7 @@ def messages(code):
     return [(e.line, e.message) for e in result.errors]
 
 
-# ---------- valid instructions (all 8) ----------
+# ---------- valid instructions (all 12) ----------
 def test_add_sub_and_or():
     for op in ("ADD", "SUB", "AND", "OR"):
         (i,) = ok(f"{op} R3, R1, R2")
@@ -42,6 +42,23 @@ def test_sw_matches_spec_example():
 def test_nop():
     (i,) = ok("NOP")
     assert i.opcode == "NOP" and i.rd is None and i.rs1 is None and i.rs2 is None
+
+
+@pytest.mark.parametrize("op", ["BEQ", "BNE", "BLT", "BGE"])
+def test_branches(op):
+    ins = ok(f"{op} R1, R2, 1\nNOP")
+    branch = ins[0]
+    assert (branch.opcode, branch.rd, branch.rs1, branch.rs2, branch.immediate) == (
+        op, None, "R1", "R2", 1
+    )
+    assert branch.text == f"{op} R1, R2, 1"
+    assert branch.source_registers() == ["R1", "R2"]
+    assert branch.destination_register() is None
+
+
+def test_branch_target_may_be_the_instruction_after_the_program():
+    (branch,) = ok("BEQ R1, R0, 1")
+    assert branch.immediate == 1  # instruction_count == 1 -> leave the program
 
 
 # ---------- formatting leniency ----------
@@ -118,8 +135,51 @@ def test_unsupported_instruction_lowercase_reported_uppercase():
     assert messages("mult r1, r2, r3") == [(1, "Unsupported instruction: MULT")]
 
 
-def test_label_is_unsupported():
-    assert messages("loop: NOP")[0][1].startswith("Unsupported instruction:")
+def test_label_resolves_to_the_next_instruction():
+    ins = ok("top:\nADDI R1, R0, 1\nBNE R1, R0, top")
+    assert ins[1].immediate == 0
+
+
+def test_label_can_share_a_line_with_an_instruction():
+    ins = ok("start: ADDI R1, R0, 1\nBNE R1, R0, start")
+    assert ins[0].text == "ADDI R1, R0, 1"
+    assert ins[0].line_number == 1
+    assert ins[1].immediate == 0
+
+
+def test_forward_label_reference():
+    ins = ok("BEQ R1, R0, end\nADDI R2, R0, 1\nend:\nNOP")
+    assert ins[0].immediate == 2
+
+
+def test_label_at_end_targets_program_exit():
+    ins = ok("BEQ R1, R0, end\nNOP\nend:")
+    assert ins[0].immediate == 2
+
+
+def test_labels_do_not_count_as_instructions():
+    ins = ok("a:\nb:\nNOP\nc: NOP")
+    assert [i.instruction_id for i in ins] == [0, 1]
+
+
+def test_unknown_label():
+    assert messages("BEQ R1, R2, nowhere") == [(1, "Unknown label: nowhere")]
+
+
+def test_duplicate_label():
+    assert messages("a: NOP\na: NOP") == [(2, "Duplicate label: a")]
+
+
+def test_branch_target_out_of_range():
+    assert messages("BEQ R1, R2, 9") == [(1, "Branch target out of range (0..1): 9")]
+
+
+def test_negative_branch_target_is_rejected():
+    assert messages("BEQ R1, R2, -1") == [(1, "Branch target out of range (0..1): -1")]
+
+
+def test_invalid_branch_target():
+    assert messages("BEQ R1, R2, 4x")[0][1].startswith("Invalid branch target:")
 
 
 def test_operand_count_too_few():
@@ -230,6 +290,10 @@ def test_one_error_per_line():
 
 def test_200_instructions_pass():
     assert len(ok("NOP\n" * 200)) == 200
+
+
+def test_labels_do_not_count_toward_the_limit():
+    assert len(ok("top:\n" + "NOP\n" * 200)) == 200
 
 
 def test_201_instructions_fail():

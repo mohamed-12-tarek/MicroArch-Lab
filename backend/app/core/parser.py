@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from .instruction import (
+    BRANCH_OPCODES,
     IMMEDIATE_MAX,
     IMMEDIATE_MIN,
     MAX_INSTRUCTIONS,
@@ -26,6 +27,7 @@ from .instruction import (
 # Expected operand count per opcode.
 _OPERAND_COUNT = {
     **{op: 3 for op in R_TYPE_OPCODES},
+    **{op: 3 for op in BRANCH_OPCODES},
     "ADDI": 3,
     "LW": 2,
     "SW": 2,
@@ -35,6 +37,8 @@ _OPERAND_COUNT = {
 _REGISTER_RE = re.compile(r"[Rr](0|[1-9][0-9]*)")
 _IMMEDIATE_RE = re.compile(r"([+-]?)(0[xX][0-9a-fA-F]+|[0-9]+)")
 _MEMORY_RE = re.compile(r"(.*)\((.*)\)")
+_LABEL_RE = re.compile(r"([A-Za-z_]\w*)\s*:\s*(.*)")
+_IDENT_RE = re.compile(r"[A-Za-z_]\w*")
 
 
 @dataclass(frozen=True)
@@ -119,10 +123,42 @@ def _parse_memory_operand(token: str):
     return immediate, register
 
 
+def _parse_branch_target(token: str, labels: Dict[str, int], instruction_count: int) -> int:
+    """Resolve a branch target: a label name or an absolute instruction index.
+
+    The target is *not* PC-relative: ``BEQ R1, R2, 4`` jumps to instruction 4
+    (the ``instruction_id`` shown in the timeline).  ``instruction_count`` is a
+    valid target too and means "leave the program" (the fetch stage wraps up).
+    """
+    if _IDENT_RE.fullmatch(token):
+        if token not in labels:
+            raise _LineError(f"Unknown label: {token}")
+        return labels[token]
+
+    try:
+        value = _parse_immediate(token)
+    except _LineError:
+        raise _LineError(
+            f"Invalid branch target: {token} (expected a label or a 0-based instruction index)"
+        )
+
+    if not 0 <= value <= instruction_count:
+        raise _LineError(
+            f"Branch target out of range (0..{instruction_count}): {value}"
+        )
+    return value
+
+
 # --------------------------------------------------------------------------
 # Line parsing
 # --------------------------------------------------------------------------
-def _parse_line(content: str, line_number: int, instruction_id: int) -> Instruction:
+def _parse_line(
+    content: str,
+    line_number: int,
+    instruction_id: int,
+    labels: Dict[str, int],
+    instruction_count: int,
+) -> Instruction:
     """Parse one non-empty, comment-free line. Raises _LineError on problems."""
     parts = content.split(None, 1)
     opcode = parts[0].upper()
@@ -166,6 +202,13 @@ def _parse_line(content: str, line_number: int, instruction_id: int) -> Instruct
         value = _parse_register(operands[0])
         immediate, base = _parse_memory_operand(operands[1])
         return Instruction(rs2=value, rs1=base, immediate=immediate, **common)
+    if opcode in BRANCH_OPCODES:
+        return Instruction(
+            rs1=_parse_register(operands[0]),
+            rs2=_parse_register(operands[1]),
+            immediate=_parse_branch_target(operands[2], labels, instruction_count),
+            **common,
+        )
     return Instruction(**common)  # NOP
 
 
@@ -173,36 +216,64 @@ def parse(code: str) -> ParseResult:
     """Parse assembly source text.
 
     * Comments start with ``#`` or ``;``. Blank lines are ignored.
+    * A line may start with one or more labels (``loop:`` or ``loop: ADD ...``);
+      a label names the next instruction and does not count as an instruction.
+    * Branch targets are labels or absolute, 0-based instruction indexes.
     * At most one error is reported per line (the first one found), but errors
       from ALL lines are collected.
     * On any error, ``success`` is False and ``instructions`` is empty.
+
+    Labels are collected in a first pass so a branch may reference a label that
+    is defined later in the file (forward branch).
     """
     if not isinstance(code, str):
         code = ""
     code = code.lstrip("\ufeff")  # tolerate a UTF-8 BOM
 
-    instructions: List[Instruction] = []
     errors: List[ParseError] = []
-    statement_count = 0  # every non-empty line, valid or not
+    labels: Dict[str, int] = {}
+    entries: List[tuple[int, str, int]] = []  # (line_number, content, id)
+    instruction_count = 0
 
     for line_number, line in enumerate(code.splitlines(), start=1):
         content = _strip_comment(line).strip()
         if not content:
             continue
 
-        statement_count += 1
-        if statement_count == MAX_INSTRUCTIONS + 1:
+        # Peel off leading labels; only the remainder is an instruction.
+        while True:
+            match = _LABEL_RE.fullmatch(content)
+            if match is None:
+                break
+            name, content = match.group(1), match.group(2).strip()
+            if name in labels:
+                errors.append(ParseError(line_number, f"Duplicate label: {name}"))
+            else:
+                labels[name] = instruction_count
+            if not content:
+                break
+
+        if not content:
+            continue
+
+        entries.append((line_number, content, instruction_count))
+        instruction_count += 1
+        if instruction_count == MAX_INSTRUCTIONS + 1:
             errors.append(ParseError(
                 line_number,
                 f"Program too long: maximum {MAX_INSTRUCTIONS} instructions",
             ))
 
+    instructions: List[Instruction] = []
+    for line_number, content, instruction_id in entries:
         try:
-            instructions.append(_parse_line(content, line_number, len(instructions)))
+            instructions.append(
+                _parse_line(content, line_number, instruction_id, labels, instruction_count)
+            )
         except _LineError as exc:
             errors.append(ParseError(line_number, str(exc)))
 
-    if statement_count == 0:
+    if not entries:
         errors.append(ParseError(None, "Program is empty"))
 
     if errors:

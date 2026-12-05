@@ -199,6 +199,7 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 | Immediate | `ADDI` | `ADDI R1, R0, 10` |
 | Load | `LW` | `LW R2, 4(R1)` |
 | Store | `SW` | `SW R1, 4(R2)` |
+| Branch | `BEQ` `BNE` `BLT` `BGE` | `BNE R1, R0, loop` |
 | No-op | `NOP` | `NOP` |
 
 - 32 registers `R0`–`R31`; `R0` is hard-wired to `0`.
@@ -206,12 +207,15 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 - 32-bit signed wrap-around arithmetic.
 - Data memory: word-aligned addresses `0 … 4092`; unwritten words read as `0`.
 - Comments start with `#` or `;`. Max 200 instructions per program.
+- Labels (`loop:`) name the next instruction. A branch target is a label or a 0-based instruction index; `instruction_count` means "leave the program".
+- `BLT` / `BGE` compare **signed** 32-bit values.
 
 ## Pipeline semantics
 
 - An instruction advances **at most one stage per cycle**.
 - A stall happens **only** for load-use: `LW` in EX and the instruction in ID reads its destination. It costs exactly **one cycle** — ID holds, IF freezes, EX gets a bubble, and the value is forwarded from WB one cycle later.
-- Total cycles: `N + 4 + stalls`.
+- A **taken branch** is resolved in EX. The two younger instructions (in ID and IF) are squashed and fetch restarts at the target, so every taken branch costs **two cycles**. A not-taken branch costs nothing.
+- Straight-line programs: `N + 4 + stalls`. With branches: `executed + 4 + stalls + 2 × taken`. A backward branch can repeat instructions, so `executed` may be larger than `N`; a loop that never ends is stopped by the 1000-cycle limit.
 
 Example — `examples/load_use.asm` (1 load-use stall):
 
@@ -281,6 +285,7 @@ Full schema: [`docs/api-contract.md`](docs/api-contract.md).
 
 | File | Demonstrates | Result |
 |---|---|---|
+| `branches.asm` | a counted loop with `BNE` | 30 cycles · 0 stalls · 7 forwards · `R2=R3=15` |
 | `basic.asm` | simple dependent arithmetic with forwarding | 7 cycles · 2 forwards |
 | `independent.asm` | no hazards and no forwarding | 9 cycles · 0 forwards |
 | `forwarding.asm` | a chain of back-to-back dependencies | 8 cycles · 3 forwards |
