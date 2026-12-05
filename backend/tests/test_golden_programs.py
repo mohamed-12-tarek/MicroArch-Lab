@@ -27,6 +27,7 @@ EXAMPLE_NAMES = (
     "basic.asm",
     "independent.asm",
     "arithmetic.asm",
+    "branches.asm",
     "memory.asm",
     "load_use.asm",
     "forwarding.asm",
@@ -75,6 +76,12 @@ def test_golden_program_results(name, golden_results, example_code):
 def test_golden_cycle_formula(name, golden_results, example_code):
     expected = golden_results[name]
     count = len(parse(example_code(name)).instructions)
+
+    if name == "branches.asm":
+        # The loop executes 18 instructions; 4 of its 5 branches are taken and
+        # each taken branch flushes IF and ID, so it costs two extra cycles.
+        assert expected["cycles"] == 18 + 4 + 2 * 4 + expected["stalls"]
+        return
 
     assert expected["cycles"] == count + 4 + expected["stalls"]
 

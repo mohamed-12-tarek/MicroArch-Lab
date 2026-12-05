@@ -24,9 +24,11 @@ in ID, the ``LW`` is in EX).  The runner therefore moves the marker one
 recorded cycle back (:func:`_move_stall_to_previous_cycle`), so the engine and
 its tests stay untouched and the output matches ``docs/api-contract.md``.
 
-``total_cycles`` is the number of recorded snapshots, which for a program of
-``N`` instructions equals ``N + 4 + stalls``.  A program that is still running
-after ``MAX_CYCLES`` recorded cycles raises a :class:`SimulationError`.
+``total_cycles`` is the number of recorded snapshots.  For straight-line code
+with ``N`` instructions it equals ``N + 4 + stalls``; with branches it is
+``executed + 4 + stalls + 2 * taken`` (a taken branch flushes IF and ID).  A
+program that is still running after ``MAX_CYCLES`` recorded cycles raises a
+:class:`SimulationError`.
 """
 
 from __future__ import annotations

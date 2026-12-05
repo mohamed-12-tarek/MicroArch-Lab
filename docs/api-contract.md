@@ -137,7 +137,10 @@ Only *transport* problems use a non-200 status: `400` (file type / encoding),
 * `instruction_id` starts at `0` and is the **row key** in the UI. Two identical
   instructions must stay two different rows.
 * `line_number` is 1-based and counts blank/comment lines.
-* `rd` is `null` for `SW` and `NOP`.
+* `rd` is `null` for `SW`, `NOP` and the four branches.
+* For `BEQ` / `BNE` / `BLT` / `BGE`, `rs1` and `rs2` are the compared registers
+  and `immediate` is the absolute target instruction index (labels are resolved
+  by the parser, so the API never sees them).
 
 ---
 

@@ -1,6 +1,6 @@
 // owner: M7
 // Built-in assembly programs used by the editor dropdown and as default code.
-// Mirrors the nine programs in `examples/` so the UI and the docs agree.
+// Mirrors the ten programs in `examples/` so the UI and the docs agree.
 
 export const EXAMPLES = [
   {
@@ -27,6 +27,18 @@ export const EXAMPLES = [
       'SUB  R4, R1, R2',
       'AND  R5, R1, R2',
       'OR   R6, R1, R2',
+    ].join('\n'),
+  },
+  {
+    name: 'branches.asm',
+    code: [
+      'ADDI R1, R0, 5       # counter',
+      'ADDI R2, R0, 0       # sum',
+      'loop:',
+      'ADD  R2, R2, R1',
+      'ADDI R1, R1, -1      # decrement the counter',
+      'BNE  R1, R0, loop    # repeat while the counter is not zero',
+      'ADDI R3, R2, 0       # R3 = 15',
     ].join('\n'),
   },
   {

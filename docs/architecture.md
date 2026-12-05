@@ -77,7 +77,7 @@ backend/
     simulator/history.py     per-cycle snapshots                 (M5)
   tests/                     one test module per component
 docs/                        isa-spec, api-contract, architecture, test-plan
-examples/*.asm               the nine reference programs           (M5)
+examples/*.asm               the ten reference programs            (M5)
 frontend/src/                React app                            (M6, M7)
 ```
 
