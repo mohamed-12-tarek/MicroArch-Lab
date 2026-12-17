@@ -241,6 +241,12 @@ class CycleEngine:
         instruction = slot.instruction
         control = self._decode(instruction)
 
+        # Branches compare their two source registers; they write no register.
+        branch = getattr(control, "branch", None)
+        if branch:
+            self._execute_branch(slot, branch)
+            return
+
         # NOP has no ALU operation.
         if control.alu_op is None:
             return
@@ -269,6 +275,55 @@ class CycleEngine:
         # LW gets its final write_value later in MEM.
         if control.reg_write and not control.mem_to_reg:
             slot.write_value = result
+
+    def _execute_branch(self, slot: StageSlot, mnemonic: str) -> None:
+        """Evaluate a conditional branch and record its outcome in the slot.
+
+        Signed comparison is done on the 32-bit register values directly, so
+        ``BLT``/``BGE`` are correct even when ``SUB`` would overflow.  The
+        control hazard itself (flushing the two younger instructions) is
+        handled in :meth:`_resolve_branch`.
+        """
+        instruction = slot.instruction
+
+        if slot.rs1_value is None or slot.rs2_value is None:
+            self._raise_for_instruction("Missing branch operands in EX stage.", instruction)
+        if instruction.immediate is None:
+            self._raise_for_instruction("Missing branch target in EX stage.", instruction)
+
+        left, right = slot.rs1_value, slot.rs2_value
+        op = mnemonic.upper()
+
+        if op == "BEQ":
+            taken = left == right
+        elif op == "BNE":
+            taken = left != right
+        elif op == "BLT":
+            taken = left < right
+        elif op == "BGE":
+            taken = left >= right
+        else:  # pragma: no cover - control unit only emits the four above
+            self._raise_for_instruction(f"Unsupported branch: {op}.", instruction)
+
+        slot.branch_target = instruction.immediate
+        slot.branch_taken = taken
+
+    @staticmethod
+    def _resolve_branch(state: PipelineState) -> None:
+        """Flush IF/ID and redirect the PC when the branch in EX is taken.
+
+        The branch condition is known at the end of EX, so the two instructions
+        younger than it (in ID and IF) have already been fetched: they are
+        squashed and the fetch unit restarts at the target.  A taken branch
+        therefore costs exactly **two** cycles, regardless of distance.
+        """
+        ex_slot = state.EX
+        if ex_slot is None or not ex_slot.branch_taken:
+            return
+
+        state.IF = None
+        state.ID = None
+        state.pc = ex_slot.branch_target
 
     # =========================================================
     # MEM Stage
@@ -384,6 +439,9 @@ class CycleEngine:
 
         # Execute the ALU operation.
         self._execute(new_state.EX)
+
+        # A taken branch squashes the two younger instructions and sets the PC.
+        self._resolve_branch(new_state)
 
         # Perform memory access.
         self._memory_access(new_state.MEM)

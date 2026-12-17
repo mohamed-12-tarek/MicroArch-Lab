@@ -457,7 +457,7 @@ def test_service_normalizes_a_runner_result(monkeypatch):
     monkeypatch.setattr(
         service,
         "_run_simulation",
-        lambda instructions: Result(
+        lambda instructions, **kwargs: Result(
             2, history, {"registers": {"R1": 7}, "memory": {4: 7}}
         ),
     )
@@ -485,7 +485,7 @@ def test_service_normalizes_a_runner_result(monkeypatch):
 def test_service_reports_runner_errors_with_the_source_line(monkeypatch):
     from app.core.errors import SimulationError
 
-    def boom(instructions):
+    def boom(instructions, **kwargs):
         raise SimulationError(
             "Unaligned memory address: 2 (must be a multiple of 4)",
             instruction=instructions[1],
@@ -501,7 +501,7 @@ def test_service_reports_runner_errors_with_the_source_line(monkeypatch):
 
 
 def test_service_turns_unexpected_crashes_into_internal_errors(monkeypatch):
-    def boom(instructions):
+    def boom(instructions, **kwargs):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(service, "_run_simulation", boom)
@@ -518,7 +518,9 @@ def test_service_enforces_the_cycle_limit(monkeypatch):
         history = []
         final_state = {}
 
-    monkeypatch.setattr(service, "_run_simulation", lambda instructions: Result())
+    monkeypatch.setattr(
+        service, "_run_simulation", lambda instructions, **kwargs: Result()
+    )
     body = service.simulate_code("ADDI R1, R0, 1")
 
     assert body.success is False

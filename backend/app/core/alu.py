@@ -24,6 +24,19 @@ class ALU:
         elif operation == "OR":
             result = a | b
 
+        elif operation == "XOR":
+            result = a ^ b
+
+        elif operation in ("SLL", "SRL", "SRA"):
+            if not 0 <= b <= 31:
+                raise ValueError(f"Invalid shift amount: {b} (expected 0..31)")
+            if operation == "SLL":
+                result = a << b
+            elif operation == "SRL":
+                result = (a & 0xFFFFFFFF) >> b
+            else:  # SRA: Python's >> sign-extends negative values
+                result = a >> b
+
         else:
             raise ValueError(f"Unsupported ALU operation: {operation}")
 

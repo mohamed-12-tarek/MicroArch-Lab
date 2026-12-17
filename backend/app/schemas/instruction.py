@@ -17,11 +17,22 @@ class InstructionModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     instruction_id: int = Field(..., ge=0, description="0-based index in the program")
-    opcode: str = Field(..., description="ADD/SUB/AND/OR/ADDI/LW/SW/NOP")
-    rd: Optional[str] = Field(None, description="Destination register (None for SW/NOP)")
+    opcode: str = Field(
+        ...,
+        description="ADD/SUB/AND/OR/ADDI/LW/SW/BEQ/BNE/BLT/BGE/NOP",
+    )
+    rd: Optional[str] = Field(
+        None,
+        description="Destination register (None for SW, NOP and branches)",
+    )
     rs1: Optional[str] = Field(None, description="First source register (base for LW/SW)")
     rs2: Optional[str] = Field(None, description="Second source register (value for SW)")
-    immediate: Optional[int] = Field(None, description="Signed 16-bit immediate")
+    immediate: Optional[int] = Field(
+        None,
+        description=(
+            "Signed 16-bit immediate, memory offset, or absolute branch target"
+        ),
+    )
     line_number: int = Field(..., ge=1, description="1-based line in the source code")
     raw: str = Field("", description="Source line without comment, trimmed")
     text: str = Field(..., description="Normalized text, e.g. 'ADD R3, R1, R2'")
