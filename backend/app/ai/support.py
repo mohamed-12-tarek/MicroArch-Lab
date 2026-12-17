@@ -171,6 +171,12 @@ def _loop_trips(stmts: List[ast.stmt], func_name: str) -> int:
                     "Programs are limited to 200 instructions.",
                 )
             total = factor * max(trips, 1)
+            if total > MAX_LOOP_NEST_PRODUCT:
+                raise UnsupportedConstruct(
+                    f"nested loops ({_line(stmt)}) unroll to {total} iterations; "
+                    f"the limit is {MAX_LOOP_NEST_PRODUCT}",
+                    "Programs are limited to 200 instructions.",
+                )
             worst = max(worst, total)
             visit(stmt.body, total)
 

@@ -72,7 +72,12 @@ def health() -> HealthResponse:
         status="ok",
         version=API_VERSION,
         engine=engine_name(),
-        endpoints=["/api/health", "/api/simulate", "/api/simulate/upload"],
+        endpoints=[
+            "/api/health",
+            "/api/simulate",
+            "/api/simulate/upload",
+            "/api/ai/compile",
+        ],
     )
 
 

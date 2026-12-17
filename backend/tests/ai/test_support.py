@@ -29,6 +29,7 @@ def test_c_signature_is_extracted():
     "def f(a):\n    return undefined_name",
     "def f(arr):\n    x = arr\n    return arr[0]",
     "def f(a):\n    for i in range(1000):\n        a = a + 1\n    return a",
+    "def f(a):\n    for i in range(4):\n        for j in range(40):\n            a = a + 1\n    return a",
     "def f(a):\n    return a\ndef g(b):\n    return b",
     "x = 1",
     "def f(a, *rest):\n    return a",

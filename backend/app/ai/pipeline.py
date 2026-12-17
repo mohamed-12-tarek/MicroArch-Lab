@@ -184,7 +184,10 @@ def compile_source(
     if stalls_before > 0 and load_use_pairs(instructions):
 
         def accept(candidate: List[Instruction]) -> Optional[str]:
-            result = simulate(candidate, mapping, cases[0])
+            try:
+                result = simulate(candidate, mapping, cases[0])
+            except SimulationError as exc:
+                return f"The reordered program failed in the simulator: {exc}"
             if result.stall_count >= stalls_before:
                 return (
                     f"It still has {result.stall_count} stall(s) (the original has "

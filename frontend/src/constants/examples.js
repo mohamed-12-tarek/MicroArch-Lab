@@ -15,7 +15,6 @@ export const EXAMPLES = [
       'ADDI R3, R0, 3',
       'ADDI R4, R0, 4',
       'ADDI R5, R0, 5',
-      'ADD  R6, R1, R2',
     ].join('\n'),
   },
   {
@@ -32,19 +31,15 @@ export const EXAMPLES = [
   {
     name: 'forwarding.asm',
     code: [
-      'ADDI  R1,  R0,  7',
-      'ADDI  R2,  R0,  3',
-      'ADD   R3,  R1,  R2',
-      'SUB   R4,  R1,  R2',
-      'AND   R5,  R3,  R4',
-      'OR    R6,  R3,  R4',
-      'NOP',
-      'ADD   R31, R6,  R0',
+      'ADDI R1, R0, 1',
+      'ADD  R2, R1, R1',
+      'ADD  R3, R2, R2',
+      'ADD  R4, R3, R3',
     ].join('\n'),
   },
   {
     name: 'load_use.asm',
-    code: ['ADDI R1, R0, 20', 'SW   R1, 0(R0)', 'LW   R2, 0(R0)', 'ADD  R3, R2, R2'].join(
+    code: ['ADDI R1, R0, 40', 'SW   R1, 0(R0)', 'LW   R2, 0(R0)', 'ADD  R3, R2, R0'].join(
       '\n',
     ),
   },
