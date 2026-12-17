@@ -58,7 +58,12 @@ describe('Simulator', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Compile' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Run in simulator' }));
 
-    await waitFor(() => expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10'));
+    await waitFor(() =>
+      expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10', {
+        forwarding: true,
+        loadUseStall: true,
+      }),
+    );
     expect(await screen.findByText('Cycle 1 / 7')).toBeInTheDocument();
   });
 
@@ -96,5 +101,35 @@ describe('Simulator', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select cycle 6' }));
     await waitFor(() => expect(registerCell('R2')).toHaveTextContent('20'));
     expect(screen.getByText('Cycle 6 / 7')).toBeInTheDocument();
+  });
+
+  it('sends the pipeline switches with the simulation request', async () => {
+    vi.mocked(simulateCode).mockResolvedValue(basicMock);
+    render(<Simulator />);
+
+    fireEvent.click(screen.getByLabelText('Forwarding'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+    await waitFor(() =>
+      expect(simulateCode).toHaveBeenCalledWith(expect.any(String), {
+        forwarding: false,
+        loadUseStall: true,
+      }),
+    );
+  });
+
+  it('explains the selected cycle', async () => {
+    vi.mocked(simulateCode).mockResolvedValue(basicMock);
+    render(<Simulator />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await screen.findByText('Cycle 1 / 7');
+
+    const explanation = screen.getByRole('region', { name: 'Cycle explanation' });
+    expect(explanation).toHaveTextContent('No hazard this cycle');
+
+    // basic.asm forwards R1/R2 into EX in cycle 5.
+    fireEvent.click(screen.getByRole('button', { name: 'Select cycle 5' }));
+    await waitFor(() => expect(explanation).toHaveTextContent('Forwarding: R1 goes from WB'));
   });
 });

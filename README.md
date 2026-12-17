@@ -186,6 +186,8 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 - **5-stage pipeline** — IF, ID, EX, MEM, WB, one stage per cycle per instruction.
 - **Data forwarding** — MEM → EX and WB → EX paths; MEM has priority over WB; `R0` is never forwarded.
 - **Load-use hazard detection** — a single-cycle stall (bubble inserted into EX) when an instruction reads the destination of a `LW` still in EX.
+- **Pipeline switches** — turn **Forwarding** off to see data-hazard stalls until WB, or turn **Load-use stall** off to see why the hazard check is needed (the result becomes wrong).
+- **Cycle explanation** — a *Why this cycle?* card explains the selected cycle: stalls, forwarded values, branch decisions and flushed instructions, register write-backs and memory writes.
 - **Clear error reporting** — *every* invalid line is collected and returned with its line number, not just the first one.
 - **`.asm` file upload** or direct code input through the REST API.
 - **Interactive API docs** (Swagger UI) at `/docs`.

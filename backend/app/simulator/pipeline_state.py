@@ -65,6 +65,10 @@ class PipelineState:
     stall: bool = False
     stall_reason: Optional[str] = None
 
+    # Explanation metadata for the recorded snapshot (not pipeline state).
+    branch: Optional[dict[str, Any]] = None
+    flushed: list[dict[str, Any]] = field(default_factory=list)
+
     def copy(self) -> "PipelineState":
         """Return a new state without modifying the original state."""
 
@@ -81,6 +85,8 @@ class PipelineState:
             forwards=[event.copy() for event in self.forwards],
             stall=self.stall,
             stall_reason=self.stall_reason,
+            branch=dict(self.branch) if self.branch is not None else None,
+            flushed=[dict(item) for item in self.flushed],
         )
 
     def is_empty(self) -> bool:

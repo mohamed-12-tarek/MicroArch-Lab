@@ -36,17 +36,20 @@ A checkout where `app/core/pipeline.py` cannot be imported reports
 ### `POST /api/simulate`
 
 ```json
-{ "code": "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2" }
+{ "code": "ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2", "forwarding": true, "load_use_stall": true }
 ```
 
 * `code` is **required**. Missing or non-string → `422`.
 * Maximum length: 100 000 characters → `422`.
 * Empty code is **not** a `422`; it returns `success: false` with
   `"Program is empty"`.
+* `forwarding` (optional, default `true`): when `false`, MEM/WB → EX forwarding is off and data hazards stall the pipeline until the producer reaches WB (same results, more cycles).
+* `load_use_stall` (optional, default `true`): when `false`, a load-use pair is not stalled and the load in MEM is not forwarded, so EX uses the stale value (the result can be wrong).
 
 ### `POST /api/simulate/upload`
 
-`multipart/form-data` with one field named `file`.
+`multipart/form-data` with one field named `file`. Optional query parameters
+`forwarding` and `load_use_stall` (booleans, same meaning as above).
 
 | Case | Status |
 |---|---|
@@ -165,7 +168,9 @@ Only *transport* problems use a non-200 status: `400` (file type / encoding),
   "registers": { "R0": 0, "R1": 40, "...": 0 },
   "memory": { "0": 40 },
   "completed": 1,
-  "stall": null
+  "stall": null,
+  "branch": null,
+  "flushed": []
 }
 ```
 
@@ -196,6 +201,21 @@ Only *transport* problems use a non-200 status: `400` (file type / encoding),
 
   On that cycle the instruction in `ID` has `"stalled": true`, `IF` is frozen
   and `EX` receives a bubble on the next cycle.
+* `branch` is `null` except on the cycle where a branch is evaluated in EX:
+
+  ```json
+  { "instruction_id": 4, "text": "BNE R1, R0, 2", "taken": true, "target": 2 }
+  ```
+
+* `flushed` is always present. When a taken branch squashes the younger
+  instructions, it lists them:
+
+  ```json
+  [ { "stage": "ID", "instruction_id": 5, "text": "ADDI R3, R2, 0" } ]
+  ```
+
+  The UI uses `branch` and `flushed` (with `stall`, `forwards`, register and
+  memory changes) to build the *Why this cycle?* explanation.
 
 ### Worked example — `basic.asm` (7 cycles)
 

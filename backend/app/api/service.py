@@ -81,10 +81,16 @@ def health() -> HealthResponse:
     )
 
 
-def simulate_code(code: str) -> SimulationResponse:
+def simulate_code(
+    code: str,
+    *,
+    forwarding: bool = True,
+    load_use_stall: bool = True,
+) -> SimulationResponse:
     """Parse ``code`` and run it through the pipeline.
 
     Parse errors come back as ``success: false`` with every bad line listed.
+    ``forwarding`` and ``load_use_stall`` are the pipeline option switches.
     """
     parsed = parse(code)
     if not parsed.success:
@@ -107,7 +113,10 @@ def simulate_code(code: str) -> SimulationResponse:
 
     try:
         raw_result = _run_simulation(
-            parsed.instructions, initial_memory=parsed.data
+            parsed.instructions,
+            initial_memory=parsed.data,
+            forwarding=forwarding,
+            load_use_stall=load_use_stall,
         )
     except SimulationError as exc:
         return _error_response([exc.to_dict()], engine="real")
@@ -129,7 +138,13 @@ def simulate_code(code: str) -> SimulationResponse:
     return _success_response(raw_result, parsed.instructions)
 
 
-def simulate_upload(filename: Optional[str], content: bytes) -> SimulationResponse:
+def simulate_upload(
+    filename: Optional[str],
+    content: bytes,
+    *,
+    forwarding: bool = True,
+    load_use_stall: bool = True,
+) -> SimulationResponse:
     """Validate an uploaded ``.asm`` file and simulate it.
 
     Raises :class:`UnsupportedFileTypeError` (400),
@@ -155,7 +170,9 @@ def simulate_upload(filename: Optional[str], content: bytes) -> SimulationRespon
             f"File must be UTF-8 text: {exc}"
         ) from exc
 
-    return simulate_code(code)
+    return simulate_code(
+        code, forwarding=forwarding, load_use_stall=load_use_stall
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +301,8 @@ def _normalize_history(
                 "memory": _normalize_memory(data.get("memory")),
                 "completed": int(data.get("completed", completed)),
                 "stall": _normalize_stall(data.get("stall")),
+                "branch": _normalize_branch(data.get("branch")),
+                "flushed": _normalize_flushed(data.get("flushed")),
             }
         )
     return history
@@ -365,6 +384,39 @@ def _normalize_stall(value: Any) -> Optional[Dict[str, Any]]:
         "register": None if register is None else str(register).upper(),
         "reason": str(reason),
     }
+
+
+def _normalize_branch(value: Any) -> Optional[Dict[str, Any]]:
+    if value is None or value is False:
+        return None
+    data = _as_mapping(value)
+    instruction_id = data.get("instruction_id")
+    if instruction_id is None:
+        return None
+    target = data.get("target")
+    return {
+        "instruction_id": int(instruction_id),
+        "text": str(data.get("text", "")),
+        "taken": bool(data.get("taken", False)),
+        "target": None if target is None else int(target),
+    }
+
+
+def _normalize_flushed(value: Any) -> List[Dict[str, Any]]:
+    flushed: List[Dict[str, Any]] = []
+    for item in value or []:
+        data = _as_mapping(item)
+        instruction_id = data.get("instruction_id")
+        if instruction_id is None:
+            continue
+        flushed.append(
+            {
+                "stage": str(data.get("stage", "")),
+                "instruction_id": int(instruction_id),
+                "text": str(data.get("text", "")),
+            }
+        )
+    return flushed
 
 
 def _normalize_registers(value: Any) -> Dict[str, int]:

@@ -401,6 +401,36 @@ a {
   color: var(--ink-3);
 }
 
+.run-panel__switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.run-panel__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.run-panel__switch input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--maroon);
+  cursor: pointer;
+}
+
+.run-panel__switch-note {
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
 /* ------------------------------------------------------------ assembly -- */
 
 .assembly-editor {

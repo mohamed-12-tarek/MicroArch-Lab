@@ -51,7 +51,11 @@ def health() -> HealthResponse:
     },
 )
 def simulate(request: SimulateRequest) -> SimulationResponse:
-    return service.simulate_code(request.code)
+    return service.simulate_code(
+        request.code,
+        forwarding=request.forwarding,
+        load_use_stall=request.load_use_stall,
+    )
 
 
 @router.post(
@@ -65,9 +69,16 @@ def simulate(request: SimulateRequest) -> SimulationResponse:
 )
 async def simulate_upload(
     file: UploadFile = File(..., description="Assembly source file (.asm, max 100KB)"),
+    forwarding: bool = True,
+    load_use_stall: bool = True,
 ) -> SimulationResponse:
     content = await _read_limited(file)
-    return service.simulate_upload(file.filename, content)
+    return service.simulate_upload(
+        file.filename,
+        content,
+        forwarding=forwarding,
+        load_use_stall=load_use_stall,
+    )
 
 
 async def _read_limited(file: UploadFile) -> bytes:

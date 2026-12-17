@@ -515,7 +515,8 @@ class TestResultShape:
     def test_every_cycle_has_all_fields(self, result):
         for cycle in result.history:
             assert set(cycle) == {
-                "cycle", "stages", "forwards", "registers", "memory", "completed", "stall"
+                "cycle", "stages", "forwards", "registers", "memory", "completed", "stall",
+                "branch", "flushed",
             }
             assert tuple(cycle["stages"]) == STAGES
 

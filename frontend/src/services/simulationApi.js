@@ -100,20 +100,40 @@ async function postRequest(url, buildOptions) {
   }
 }
 
-export async function simulateCode(code) {
+function optionParams(options) {
+  const params = new URLSearchParams();
+  if (!options || typeof options !== 'object') return params;
+  if (typeof options.forwarding === 'boolean') {
+    params.set('forwarding', String(options.forwarding));
+  }
+  if (typeof options.loadUseStall === 'boolean') {
+    params.set('load_use_stall', String(options.loadUseStall));
+  }
+  return params;
+}
+
+export async function simulateCode(code, options) {
   if (isMockMode()) {
     const mock = selectMock(code);
     return mock ?? requestError();
   }
 
-  return postRequest('/api/simulate', () => ({
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code: typeof code === 'string' ? code : '' }),
-  }));
+  return postRequest('/api/simulate', () => {
+    const body = { code: typeof code === 'string' ? code : '' };
+    const params = optionParams(options);
+    if (params.has('forwarding')) body.forwarding = params.get('forwarding') === 'true';
+    if (params.has('load_use_stall')) {
+      body.load_use_stall = params.get('load_use_stall') === 'true';
+    }
+    return {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    };
+  });
 }
 
-export async function simulateFile(file) {
+export async function simulateFile(file, options) {
   if (!file) return requestError();
 
   if (isMockMode()) {
@@ -122,7 +142,10 @@ export async function simulateFile(file) {
     return mock ?? requestError();
   }
 
-  return postRequest('/api/simulate/upload', () => {
+  const query = optionParams(options).toString();
+  const url = query ? `/api/simulate/upload?${query}` : '/api/simulate/upload';
+
+  return postRequest(url, () => {
     const formData = new FormData();
     if (file) formData.append('file', file);
     return { method: 'POST', body: formData };

@@ -89,7 +89,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 2,
@@ -145,7 +147,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 3,
@@ -205,7 +209,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 4,
@@ -265,7 +271,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 5,
@@ -338,7 +346,9 @@
       },
       "memory": {},
       "completed": 1,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 6,
@@ -394,7 +404,9 @@
       },
       "memory": {},
       "completed": 2,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 7,
@@ -446,7 +458,9 @@
       },
       "memory": {},
       "completed": 3,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     }
   ],
   "final_state": {

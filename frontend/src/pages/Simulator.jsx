@@ -8,6 +8,7 @@ import { ErrorPanel } from '../components/ErrorPanel';
 import AiCompilerPanel from '../components/AiCompilerPanel';
 import CycleControls from '../components/CycleControls';
 import PipelineDiagram from '../components/PipelineDiagram';
+import CycleExplanation from '../components/CycleExplanation';
 import RegisterViewer from '../components/RegisterViewer';
 import MemoryViewer from '../components/MemoryViewer';
 import { useSimulation } from '../hooks/useSimulation';
@@ -43,6 +44,10 @@ export function Simulator() {
     isPlaying,
     isLoading,
     totalCycles,
+    forwarding,
+    setForwarding,
+    loadUseStall,
+    setLoadUseStall,
     runCode,
     runFile,
     step,
@@ -57,6 +62,8 @@ export function Simulator() {
   const history = Array.isArray(result?.history) ? result.history : [];
   const current = snapshotAt(history, currentCycle);
   const previous = snapshotAt(history, currentCycle - 1);
+  const rawCurrent = currentCycle > 0 ? history[currentCycle - 1] ?? null : null;
+  const rawPrevious = currentCycle > 1 ? history[currentCycle - 2] ?? null : null;
 
   const stallCount = useMemo(() => {
     if (typeof result?.stall_count === 'number') return result.stall_count;
@@ -152,6 +159,33 @@ export function Simulator() {
 
             <div className="run-panel__divider" />
 
+            <div className="run-panel__switches" role="group" aria-label="Pipeline options">
+              <label className="run-panel__switch">
+                <input
+                  type="checkbox"
+                  checked={forwarding}
+                  onChange={(event) => setForwarding(event.target.checked)}
+                  disabled={isLoading}
+                />
+                <span>Forwarding</span>
+              </label>
+              <label className="run-panel__switch">
+                <input
+                  type="checkbox"
+                  checked={loadUseStall}
+                  onChange={(event) => setLoadUseStall(event.target.checked)}
+                  disabled={isLoading}
+                />
+                <span>Load-use stall</span>
+              </label>
+            </div>
+            <p className="run-panel__switch-note">
+              Forwarding off: instructions wait until WB (more stalls). Load-use stall off: load-use
+              hazards are not stopped, so results can be wrong.
+            </p>
+
+            <div className="run-panel__divider" />
+
             <dl className="run-panel__facts">
               <div>
                 <dt>Engine</dt>
@@ -210,6 +244,12 @@ export function Simulator() {
             history={history}
             currentCycle={currentCycle}
             onSelectCycle={selectCycle}
+          />
+
+          <CycleExplanation
+            snapshot={rawCurrent}
+            previousSnapshot={rawPrevious}
+            currentCycle={currentCycle}
           />
         </div>
 

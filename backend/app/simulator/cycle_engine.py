@@ -3,7 +3,7 @@
 from typing import Any, Optional
 
 from app.core.errors import SimulationError
-from app.core.hazard_unit import detect_hazard, resolve_forwarding
+from app.core.hazard_unit import detect_data_hazard, detect_hazard, resolve_forwarding
 from .pipeline_state import PipelineState, StageSlot
 
 
@@ -18,9 +18,17 @@ class CycleEngine:
     Uses the M5 Hazard Unit for stall detection and forwarding.
     """
 
-    def __init__(self, processor: Any, instructions: list):
+    def __init__(
+        self,
+        processor: Any,
+        instructions: list,
+        forwarding: bool = True,
+        load_use_stall: bool = True,
+    ):
         self.processor = processor
         self.instructions = list(instructions)
+        self.forwarding = bool(forwarding)
+        self.load_use_stall = bool(load_use_stall)
         self._current_forwards: list[dict[str, Any]] = []
 
     # =========================================================
@@ -142,13 +150,19 @@ class CycleEngine:
         mem_slot: Optional[StageSlot],
         wb_slot: Optional[StageSlot],
     ) -> dict:
-        if self._is_empty_slot(ex_slot):
+        if self._is_empty_slot(ex_slot) or not self.forwarding:
             return {}
+
+        mem_instruction = self._slot_instruction(mem_slot)
+        if not self.load_use_stall and self._is_load(mem_instruction):
+            # Hazard detection is off: the load value in MEM is not ready, and
+            # it is not forwarded either, so EX keeps the stale value read in ID.
+            mem_instruction = None
 
         return self._run_component(
             lambda: resolve_forwarding(
                 self._slot_instruction(ex_slot),
-                self._slot_instruction(mem_slot),
+                mem_instruction,
                 self._slot_instruction(wb_slot),
             ),
             ex_slot.instruction,
@@ -321,6 +335,18 @@ class CycleEngine:
         if ex_slot is None or not ex_slot.branch_taken:
             return
 
+        flushed = []
+        for stage_name in ("ID", "IF"):
+            slot = getattr(state, stage_name)
+            if slot is not None and not slot.is_empty:
+                flushed.append(
+                    {
+                        "stage": stage_name,
+                        "instruction_id": slot.instruction.instruction_id,
+                        "text": slot.instruction.text,
+                    }
+                )
+        state.flushed = flushed
         state.IF = None
         state.ID = None
         state.pc = ex_slot.branch_target
@@ -355,11 +381,22 @@ class CycleEngine:
     def _detect_stall(self, state: PipelineState) -> tuple[bool, Optional[str]]:
         id_instruction = self._slot_instruction(state.ID)
         ex_instruction = self._slot_instruction(state.EX)
+        mem_instruction = self._slot_instruction(state.MEM)
 
-        if id_instruction is None or ex_instruction is None:
+        if id_instruction is None:
             return False, None
 
-        result = self._run_component(lambda: detect_hazard(id_instruction, ex_instruction), id_instruction)
+        if not self.forwarding:
+            result = self._run_component(
+                lambda: detect_data_hazard(id_instruction, ex_instruction, mem_instruction),
+                id_instruction,
+            )
+        elif not self.load_use_stall:
+            return False, None
+        elif ex_instruction is None:
+            return False, None
+        else:
+            result = self._run_component(lambda: detect_hazard(id_instruction, ex_instruction), id_instruction)
 
         if result is None:
             return False, None
@@ -439,6 +476,18 @@ class CycleEngine:
 
         # Execute the ALU operation.
         self._execute(new_state.EX)
+
+        # Record the branch outcome for the cycle explanation.
+        if not self._is_empty_slot(new_state.EX):
+            branch_slot = new_state.EX
+            control = self._decode(branch_slot.instruction)
+            if getattr(control, "branch", None):
+                new_state.branch = {
+                    "instruction_id": self._instruction_id(branch_slot.instruction),
+                    "text": branch_slot.instruction.text,
+                    "taken": bool(branch_slot.branch_taken),
+                    "target": branch_slot.branch_target,
+                }
 
         # A taken branch squashes the two younger instructions and sets the PC.
         self._resolve_branch(new_state)

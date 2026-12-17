@@ -97,6 +97,8 @@ def run_simulation(
     processor: Optional[Any] = None,
     engine: Optional[Any] = None,
     initial_memory: Optional[Sequence[tuple[int, int]]] = None,
+    forwarding: bool = True,
+    load_use_stall: bool = True,
 ) -> SimulationResult:
     """Run ``instructions`` through the 5-stage pipeline.
 
@@ -112,6 +114,12 @@ def run_simulation(
     initial_memory:
         ``(byte address, value)`` pairs from ``.word`` directives.  They are
         written before the first cycle, so the program sees them from cycle 1.
+    forwarding:
+        When False, MEM/WB -> EX forwarding is disabled and the pipeline
+        inserts data-hazard stalls until the producer finishes WB.
+    load_use_stall:
+        When False, a load-use pair is not stalled (and the load in MEM is not
+        forwarded), so EX uses the stale value read in ID.
 
     Raises
     ------
@@ -125,7 +133,12 @@ def run_simulation(
         for address, value in initial_memory:
             processor.store(int(address), int(value))
     if engine is None:
-        engine = CycleEngine(processor, list(instructions))
+        engine = CycleEngine(
+            processor,
+            list(instructions),
+            forwarding=forwarding,
+            load_use_stall=load_use_stall,
+        )
 
     history = SimulationHistory()
     state = PipelineState()
