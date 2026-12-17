@@ -374,10 +374,10 @@ Like `/api/simulate`, a program that cannot be compiled is a **normal result**
 ### Pipeline (what the endpoint does)
 
 1. **Pre-check** (no LLM call, no API key needed): reject constructs the ISA cannot express, with a message listing what is supported (`errors[].type = "unsupported"`).
-2. **Translate** with the LLM (ISA spec + `examples/*.asm` + code). The model also says where each parameter lives (register or memory address) and where the result is.
-3. **Parse** with the real parser; parser / simulator / mapping errors go back to the LLM, **up to 3 repairs** after the first answer.
+2. **Translate** with the LLM (ISA spec + `examples/*.asm` + code). The model also says where each parameter lives (register or memory address) and where the result is. It may use `XOR`/`XORI`, `SLL`/`SRL`/`SRA` (constant shift amount), and branches `BEQ`/`BNE`/`BLT`/`BGE` with labels for `if`/`else`, comparisons and `while` loops.
+3. **Parse** with the real parser; parser / simulator / mapping errors go back to the LLM, **up to 3 repairs** after the first answer. `.data`/`.word` directives in the generated assembly are rejected with a repair message (parameters are preloaded, constants are built with instructions).
 4. **Verify**: run the original code in a sandbox on 7 deterministic inputs (zeros, ones, mixed, random, 32-bit extremes), pre-load the same values into the simulator, compare the return register and every array. Mismatch → `verification.status = "failed"`, no assembly.
-5. **Reorder** (only if there are load-use stalls): the LLM proposes an order as a list of indexes. It is accepted only if it keeps every register/memory dependence, has strictly fewer stalls, and still verifies. Otherwise the unreordered, verified program is returned.
+5. **Reorder** (only for straight-line programs with load-use stalls; skipped when the program has branches): the LLM proposes an order as a list of indexes. It is accepted only if it keeps every register/memory dependence, has strictly fewer stalls, and still verifies. Otherwise the unreordered, verified program is returned.
 
 ### Non-200 statuses
 

@@ -20,16 +20,19 @@ from .config import MAX_LOOP_BOUND, MAX_LOOP_NEST_PRODUCT
 
 SUPPORTED_SUMMARY = (
     "Supported: one function whose parameters are ints (scalars) or int arrays, "
-    "with + - & | arithmetic, assignments, and `for` loops whose bounds are "
-    "constants (they are unrolled at compile time). "
-    "Not supported: multiplication, division, modulo, shifts, xor, if/else, "
-    "while, comparisons, recursion, other function calls, strings, floats."
+    "with + - & | ^ arithmetic, shifts (<< >>) by a constant 0..31, "
+    "assignments, if/else, comparisons, while loops, and `for` loops whose bounds "
+    "are constants (they are unrolled at compile time). "
+    "Not supported: multiplication, division, modulo, `and`/`or`, recursion, "
+    "other function calls, strings, floats."
 )
 _NO_BRANCH = (
-    "The ISA has no branch or compare instructions, so only straight-line code "
-    "can be generated."
+    "Only simple comparisons (==, !=, <, <=, >, >=) on two values are supported; "
+    "use separate `if` statements instead of combining conditions."
 )
-_ONLY_OPS = "The ISA only has ADD, SUB, AND, OR and ADDI."
+_ONLY_OPS = "The ISA only has ADD, SUB, AND, OR, XOR, ADDI, XORI and constant shifts (SLL, SRL, SRA)."
+_SHIFT_MIN = 0
+_SHIFT_MAX = 31
 
 
 class UnsupportedConstruct(Exception):
@@ -84,16 +87,14 @@ _BAD_BINOPS = {
     ast.FloorDiv: "division (//)",
     ast.Mod: "modulo (%)",
     ast.Pow: "exponentiation (**)",
-    ast.LShift: "left shift (<<)",
-    ast.RShift: "right shift (>>)",
     ast.MatMult: "matrix multiply (@)",
-    ast.BitXor: "xor (^)",
 }
 _ALLOWED_NODES = (
     ast.Module, ast.FunctionDef, ast.arguments, ast.arg, ast.Return, ast.Assign,
-    ast.AugAssign, ast.For, ast.Name, ast.Load, ast.Store, ast.BinOp, ast.UnaryOp,
-    ast.Add, ast.Sub, ast.BitAnd, ast.BitOr, ast.USub, ast.UAdd, ast.Subscript,
-    ast.Constant, ast.Call, ast.Pass,
+    ast.AugAssign, ast.For, ast.While, ast.If, ast.Compare, ast.Eq, ast.NotEq,
+    ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Name, ast.Load, ast.Store, ast.BinOp,
+    ast.UnaryOp, ast.Add, ast.Sub, ast.BitAnd, ast.BitOr, ast.BitXor, ast.LShift,
+    ast.RShift, ast.USub, ast.UAdd, ast.Subscript, ast.Constant, ast.Call, ast.Pass,
 )
 
 
@@ -103,12 +104,10 @@ def _line(node: ast.AST) -> str:
 
 def _reject_python_node(node: ast.AST) -> UnsupportedConstruct:
     where = _line(node)
-    if isinstance(node, (ast.If, ast.IfExp)):
-        return UnsupportedConstruct(f"`if` ({where}) is not supported", _NO_BRANCH)
-    if isinstance(node, ast.While):
-        return UnsupportedConstruct(f"`while` ({where}) is not supported", _NO_BRANCH)
-    if isinstance(node, (ast.Compare, ast.BoolOp)):
-        return UnsupportedConstruct(f"comparison or and/or ({where}) is not supported", _NO_BRANCH)
+    if isinstance(node, ast.IfExp):
+        return UnsupportedConstruct(f"the ternary expression ({where}) is not supported", _NO_BRANCH)
+    if isinstance(node, ast.BoolOp):
+        return UnsupportedConstruct(f"and/or ({where}) is not supported", _NO_BRANCH)
     if isinstance(node, ast.UnaryOp):
         return UnsupportedConstruct(f"unary operator ({where}) is not supported", _ONLY_OPS)
     if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -247,6 +246,13 @@ def analyze_python(source: str) -> Signature:
             raise UnsupportedConstruct(
                 f"{_BAD_BINOPS[type(node.op)]} ({_line(node)}) is not supported", _ONLY_OPS
             )
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.LShift, ast.RShift)):
+            amount = _const_int(node.right)
+            if amount is None or not _SHIFT_MIN <= amount <= _SHIFT_MAX:
+                raise UnsupportedConstruct(
+                    f"shift amount ({_line(node)}) must be a constant {_SHIFT_MIN}..{_SHIFT_MAX}",
+                    "The ISA shifts by a constant shift amount (SLL, SRL, SRA).",
+                )
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id == func.name:
                 raise UnsupportedConstruct(
@@ -273,7 +279,8 @@ def analyze_python(source: str) -> Signature:
         if isinstance(node, ast.UnaryOp) and not isinstance(node.op, (ast.USub, ast.UAdd)):
             raise _reject_python_node(node)
         if isinstance(node, ast.BinOp) and not isinstance(
-            node.op, (ast.Add, ast.Sub, ast.BitAnd, ast.BitOr)
+            node.op, (ast.Add, ast.Sub, ast.BitAnd, ast.BitOr, ast.BitXor,
+                      ast.LShift, ast.RShift)
         ):
             raise UnsupportedConstruct(f"operator ({_line(node)}) is not supported", _ONLY_OPS)
         if isinstance(node, ast.Return) and node.value is not None:
@@ -329,7 +336,7 @@ def analyze_python(source: str) -> Signature:
 # C
 # ---------------------------------------------------------------------------
 _C_REJECT_KEYWORDS = {
-    "if": "if", "else": "else", "while": "while", "do": "do-while", "switch": "switch",
+    "do": "do-while", "switch": "switch",
     "case": "case", "default": "default", "goto": "goto", "break": "break",
     "continue": "continue", "float": "float", "double": "double", "char": "char",
     "short": "short", "long": "long", "unsigned": "unsigned", "signed": "signed",
@@ -337,14 +344,13 @@ _C_REJECT_KEYWORDS = {
     "sizeof": "sizeof", "static": "static", "extern": "extern", "register": "register",
     "volatile": "volatile", "bool": "bool", "_Bool": "bool",
 }
-_C_BRANCH_WORDS = {"if", "else", "while", "do", "switch", "case", "default", "goto", "break", "continue"}
+_C_BRANCH_WORDS = {"do", "switch", "case", "default", "goto", "break", "continue"}
 _C_REJECT_OPS = {
-    "/": "division", "%": "modulo", "<<": "left shift", ">>": "right shift",
-    "&&": "&&", "||": "||", "==": "comparison", "!=": "comparison", "<": "comparison",
-    "<=": "comparison", ">": "comparison", ">=": "comparison", "?": "the ternary operator",
-    ":": "the ternary operator", "!": "logical not", "++": "++", "--": "--", "^": "xor",
+    "/": "division", "%": "modulo",
+    "&&": "&&", "||": "||", "?": "the ternary operator",
+    ":": "the ternary operator", "!": "logical not", "++": "++", "--": "--",
     "~": "bitwise not", "/=": "division", "%=": "modulo", "<<=": "left shift",
-    ">>=": "right shift", "^=": "xor",
+    ">>=": "right shift",
 }
 _C_TOKEN = re.compile(
     r"0[xX][0-9a-fA-F]+|\d+|[A-Za-z_]\w*|<<=|>>=|\+\+|--|&&|\|\||==|!=|<=|>=|<<|>>|[-+*/%&|^]=|\S"
@@ -470,7 +476,9 @@ def analyze_c(source: str) -> Signature:
     tokens = _C_TOKEN.findall(body_nofor)
     scalar_names = {p.name for p in params if p.kind == "scalar"}
     array_names = {p.name for p in params if p.kind == "array"}
-    known = scalar_names | array_names | locals_ | {"__for__", "return", "int", "int32_t", "const"}
+    known = scalar_names | array_names | locals_ | {
+        "__for__", "return", "int", "int32_t", "const", "if", "else", "while"
+    }
     for i, tok in enumerate(tokens):
         nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
         if tok in _C_REJECT_KEYWORDS:
@@ -484,17 +492,24 @@ def analyze_c(source: str) -> Signature:
             )
         if tok == "&" and not _prev_is_operand(tokens, i):
             raise UnsupportedConstruct("Taking an address (&) is not supported")
+        if tok in ("<<", ">>"):
+            amount = int(nxt, 0) if re.fullmatch(r"0[xX][0-9a-fA-F]+|\d+", nxt) else None
+            if amount is None or not _SHIFT_MIN <= amount <= _SHIFT_MAX:
+                raise UnsupportedConstruct(
+                    f"shift amount must be a constant {_SHIFT_MIN}..{_SHIFT_MAX}",
+                    "The ISA shifts by a constant shift amount (SLL, SRL, SRA).",
+                )
         if tok in _C_REJECT_OPS:
             raise UnsupportedConstruct(
                 f"`{tok}` ({_C_REJECT_OPS[tok]}) is not supported",
-                _NO_BRANCH if _C_REJECT_OPS[tok] in {"comparison", "&&", "||", "logical not", "the ternary operator"} else _ONLY_OPS,
+                _NO_BRANCH if _C_REJECT_OPS[tok] in {"&&", "||", "logical not", "the ternary operator"} else _ONLY_OPS,
             )
         if tok == ".":
             raise UnsupportedConstruct("Floating point and member access are not supported")
         if re.fullmatch(r"[A-Za-z_]\w*", tok):
             if tok == name and nxt == "(":
                 raise UnsupportedConstruct("Recursion is not supported", "The ISA has no call or branch instructions.")
-            if nxt == "(" and tok not in ("return", "__for__"):
+            if nxt == "(" and tok not in ("return", "__for__", "if", "while"):
                 raise UnsupportedConstruct(f"Function call `{tok}(...)` is not supported")
             if tok not in known:
                 raise UnsupportedConstruct(f"Identifier `{tok}` is not defined")

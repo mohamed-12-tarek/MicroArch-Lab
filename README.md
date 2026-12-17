@@ -319,20 +319,21 @@ On Windows PowerShell use `Copy-Item backend\.env.example backend\.env` and `$en
 
 ### What it can compile
 
-The ISA has **no branch, jump, compare, shift or multiply** instructions, so only straight-line code is possible.
+The ISA has no multiply, divide or modulo, and `and`/`or` of conditions is not supported. Everything in the table below can be compiled.
 
 | Supported | Not supported (clear message, no guessing) |
 |---|---|
 | one function; `int` scalars and `int` arrays as parameters | several functions, globals, helper calls, recursion |
-| `+`, `-`, `&`, `\|`, assignments, `+= -= &= \|=`, unary `-` | `*`, `/`, `%`, `<<`, `>>`, `^`, `~`, floats, strings |
-| `for i in range(CONSTANT)` / C `for (i = 0; i < CONSTANT; i++)`, **unrolled** (≤ 64 iterations per loop) | `while`, `if`/`else`, comparisons, `&&`, `||`, loops whose bound is not a constant |
-| arrays up to 32 elements; the program must fit in 200 instructions | pointers, local arrays, `goto`, `switch` |
+| `+`, `-`, `&`, `\|`, `^`, assignments, `+= -= &= \|= ^=`, unary `-`, `<<`/`>>` by a constant 0..31 | `*`, `/`, `%`, `~`, shifts by a variable or ≥ 32, floats, strings |
+| `if`/`else`, comparisons `== != < <= > >=`, `while` (branches + labels) | `and`/`or`, the ternary operator, `goto`, `switch` |
+| `for i in range(CONSTANT)` / C `for (i = 0; i < CONSTANT; i++)`, **unrolled** (≤ 64 iterations per loop) | `for` loops whose bound is not a constant |
+| arrays up to 32 elements; the program must fit in 200 instructions | pointers, local arrays, `.data`/`.word` in generated assembly |
 
 Python input must be a single `def`; its parameters are the inputs and `return` is the output. Python type annotations are ignored.
 
 ### How "verified" is decided
 
-The original code runs on 7 deterministic inputs (zeros, ones, a fixed mix, three random sets, 32-bit extremes). The same values are loaded into the simulator, and the return register plus every array must match, with 32-bit wrap-around. A reordering is accepted only if it keeps every register and memory dependence, has strictly fewer stalls, and still verifies. Otherwise the unreordered, verified program is returned.
+The original code runs on 7 deterministic inputs (zeros, ones, a fixed mix, three random sets, 32-bit extremes). The same values are loaded into the simulator, and the return register plus every array must match, with 32-bit wrap-around. Programs with branches keep their branch labels as absolute targets. Reordering is skipped for programs with branches. For straight-line programs, a reordering is accepted only if it keeps every register and memory dependence, has strictly fewer stalls, and still verifies. Otherwise the unreordered, verified program is returned.
 
 C is verified by compiling it with `gcc`/`cc` on the server. If there is no compiler the status is `unverified` (the assembly is still returned, clearly labelled).
 

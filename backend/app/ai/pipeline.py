@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Callable, List, Optional, Sequence
 
 from ..core.errors import SimulationError
-from ..core.instruction import Instruction
+from ..core.instruction import BRANCH_OPCODES, Instruction
 from ..core.parser import parse
 from ..schemas.ai import AICompileResponse, HazardNote, VerificationModel
 from ..schemas.instruction import ErrorItem
@@ -104,6 +104,11 @@ def compile_source(
                 parsed = parse(text)
                 if parsed.success:
                     instructions = parsed.instructions
+                    if parsed.data:
+                        problems.append(
+                            "Do not use `.data`/`.word` directives: parameters are preloaded and "
+                            "constants are built with instructions."
+                        )
                 else:
                     for err in parsed.errors:
                         problems.append(
@@ -181,7 +186,13 @@ def compile_source(
     optimized = False
     stalls_before = base.stall_count
 
-    if stalls_before > 0 and load_use_pairs(instructions):
+    has_branches = any(i.opcode in BRANCH_OPCODES for i in instructions)
+    if has_branches:
+        warnings.append(
+            "Reordering skipped: the program contains branches, and reordering only works on "
+            "straight-line code."
+        )
+    elif stalls_before > 0 and load_use_pairs(instructions):
 
         def accept(candidate: List[Instruction]) -> Optional[str]:
             try:

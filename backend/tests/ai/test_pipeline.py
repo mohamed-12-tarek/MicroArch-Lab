@@ -150,13 +150,13 @@ def test_array_result_is_compared_too():
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("language,source", [
     ("python", "def f(a, b):\n    return a * b"),
-    ("python", "def f(a):\n    if a:\n        return 1\n    return 2"),
-    ("python", "def f(n):\n    while n:\n        n = n - 1\n    return n"),
+    ("python", "def f(a, b):\n    if a and b:\n        return 1\n    return 2"),
+    ("python", "def f(n):\n    while n < 4:\n        n = n << n\n    return n"),
     ("python", "def f(n):\n    for i in range(n):\n        pass\n    return n"),
     ("python", "def f(a):\n    return f(a)"),
     ("python", "def f(a):\n    return 'hi'"),
     ("c", "int f(int a, int b) { return a * b; }"),
-    ("c", "int f(int a) { if (a) { return 1; } return 2; }"),
+    ("c", "int f(int a) { if ((a > 1) && (a < 5)) { return 1; } return 2; }"),
     ("c", "int f(int a) { return a / 2; }"),
     ("c", "int f(int a) { return f(a); }"),
 ])
@@ -264,6 +264,101 @@ def test_c_int_overflow_wraps_like_the_simulator():
     src = "int f(int a, int b) { return a + b; }"
     llm = FakeLLM([answer("ADD R3, R1, R2", {"a": {"reg": "R1"}, "b": {"reg": "R2"}}, {"reg": "R3"})])
     assert compile_source(src, "c", llm).verification.status == "passed"
+
+
+# --------------------------------------------------------------------------
+# 7. new ISA features: xor, shifts, branches, while, directives
+# --------------------------------------------------------------------------
+def test_xor_and_shift_are_translated_and_verified():
+    src = "def f(a):\n    return (a ^ 3) << 2"
+    asm = "XORI R2, R1, 3\nSLL R3, R2, 2"
+    llm = FakeLLM([answer(asm, {"a": {"reg": "R1"}}, {"reg": "R3"})])
+    result = compile_source(src, "python", llm)
+
+    assert result.success and result.assembly == asm
+    assert result.verification.status == "passed"
+    assert result.optimized is False
+
+
+def test_arithmetic_right_shift_matches_python():
+    src = "def f(a):\n    return a >> 3"
+    asm = "SRA R2, R1, 3"
+    llm = FakeLLM([answer(asm, {"a": {"reg": "R1"}}, {"reg": "R2"})])
+    result = compile_source(src, "python", llm)
+    assert result.success and result.verification.status == "passed"
+
+
+IF_ASM = (
+    "BLT R1, R2, then\n"
+    "ADD R3, R1, R0\n"
+    "BEQ R0, R0, done\n"
+    "then: ADD R3, R2, R0\n"
+    "done: NOP"
+)
+
+
+def test_if_else_is_translated_to_branches_and_labels():
+    src = "def f(a, b):\n    if a < b:\n        return b\n    return a"
+    mapping = {"a": {"reg": "R1"}, "b": {"reg": "R2"}}
+    llm = FakeLLM([answer(IF_ASM, mapping, {"reg": "R3"})])
+    result = compile_source(src, "python", llm)
+
+    assert result.success and result.verification.status == "passed"
+    assert result.assembly is not None and "BLT R1, R2, 3" in result.assembly
+    assert result.optimized is False
+    assert len(llm.calls) == 1  # the scheduler is never called for branches
+    assert any("Reordering skipped" in w for w in result.warnings)
+
+
+@needs_gcc
+def test_c_if_else_is_verified_too():
+    src = "int f(int a, int b) { if (a < b) { return b; } return a; }"
+    mapping = {"a": {"reg": "R1"}, "b": {"reg": "R2"}}
+    llm = FakeLLM([answer(IF_ASM, mapping, {"reg": "R3"})])
+    result = compile_source(src, "c", llm)
+    assert result.success and result.verification.status == "passed"
+
+
+WHILE_ASM = (
+    "ADDI R2, R0, 0\n"
+    "ADDI R3, R0, 4\n"
+    "loop: BGE R2, R3, done\n"
+    "ADD R1, R1, R2\n"
+    "ADDI R2, R2, 1\n"
+    "BEQ R0, R0, loop\n"
+    "done: ADD R4, R1, R0"
+)
+
+
+def test_while_loop_is_translated_to_branches():
+    src = (
+        "def f(a):\n"
+        "    n = 0\n"
+        "    while n < 4:\n"
+        "        a = a + n\n"
+        "        n = n + 1\n"
+        "    return a"
+    )
+    llm = FakeLLM([answer(WHILE_ASM, {"a": {"reg": "R1"}}, {"reg": "R4"})])
+    result = compile_source(src, "python", llm)
+
+    assert result.success and result.verification.status == "passed"
+    assert result.optimized is False
+    assert any("Reordering skipped" in w for w in result.warnings)
+
+
+def test_directives_in_generated_assembly_are_sent_back():
+    src = "def f(a):\n    return a + 1"
+    with_data = ".data\nk: .word 1\n.text\nADDI R3, R1, 1"
+    mapping = {"a": {"reg": "R1"}}
+    llm = FakeLLM([
+        answer(with_data, mapping, {"reg": "R3"}),
+        answer("ADDI R3, R1, 1", mapping, {"reg": "R3"}),
+    ])
+    result = compile_source(src, "python", llm)
+
+    assert result.success and result.attempts == 2
+    assert ".data" in llm.last_user_message
 
 
 def test_c_without_a_compiler_is_unverified_not_passed(monkeypatch):
