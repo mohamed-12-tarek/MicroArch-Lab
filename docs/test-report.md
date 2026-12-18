@@ -1,6 +1,6 @@
 # Test Report
 
-Date: 2026-12-01 — `pytest` run from `backend/`, `vitest` run from `frontend/`.
+Date: 2026-12-18 — `pytest` run from `backend/`, `vitest` run from `frontend/`.
 Both suites run on every push in `.github/workflows/ci.yml`
 (Python 3.11 / Node 20 on CI; also verified locally on Python 3.14 and Node 24).
 
@@ -13,13 +13,15 @@ cd frontend && npm test
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest -q` | **682 passed, 0 failed, 0 skipped** |
-| Frontend | `npm test` | **61 passed in 13 files, 0 failed** |
+| Backend | `python -m pytest -q` | **826 passed, 1 skipped (POSIX-only resource-limit test on Windows), 0 failed** |
+| Frontend | `npm test` | **84 passed in 16 files, 0 failed** |
 | Production build | `npm run build` | ✅ `vite build` succeeds |
 
-Nothing is skipped or marked `xfail`. The previous "1 skipped" placeholder-check
-test was removed when the real engine was merged; a missing runner is now
-covered by two normal tests instead (see §6).
+The only skipped test is a POSIX-only resource-limit test in
+`tests/ai/test_sandbox.py` (Windows has no `resource` module); it runs on the
+Ubuntu CI runner. Nothing is marked `xfail`. The previous "1 skipped"
+placeholder-check test was removed when the real engine was merged; a missing
+runner is now covered by two normal tests instead (see §6).
 
 ## 2. Backend tests per file
 
@@ -39,17 +41,26 @@ covered by two normal tests instead (see §6).
 | `test_pipeline.py` | M5 | 70 |
 | `test_golden_programs.py` | M5 | 234 (incl. 200 random programs) |
 | `test_e2e.py` | M5 | 46 |
-| `test_api.py` | M1 | 44 |
-| **Total** | | **682** |
+| `test_pipeline_options.py` | M5 | 9 |
+| `test_api.py` | M1 | 49 |
+| `ai/test_api.py` | AI | 12 |
+| `ai/test_llm_and_config.py` | AI | 19 |
+| `ai/test_pipeline.py` | AI | 37 |
+| `ai/test_sandbox.py` | AI | 9 (1 skipped on Windows) |
+| `ai/test_scheduler.py` | AI | 18 |
+| `ai/test_support.py` | AI | 36 |
+| **Total** | | **827 (826 passed, 1 skipped)** |
 
 ## 3. Frontend tests per file
 
 | File | Owner | Tests |
 |---|---|---|
-| `__tests__/simulationApi.test.js` | M7 | 11 |
+| `__tests__/simulationApi.test.js` | M7 | 12 |
 | `__tests__/useSimulation.test.js` | M7 | 8 |
-| `__tests__/Simulator.test.jsx` | M7 | 3 |
+| `__tests__/Simulator.test.jsx` | M7 | 6 |
 | `__tests__/Simulator.mockmode.test.jsx` | M7 | 3 |
+| `__tests__/aiCompilerApi.test.js` | M7 | 7 |
+| `components/__tests__/AiCompilerPanel.test.jsx` | M7 | 9 |
 | `components/__tests__/AssemblyEditor.test.jsx` | M7 | 4 |
 | `components/__tests__/ErrorPanel.test.jsx` | M7 | 3 |
 | `components/__tests__/FileUpload.test.jsx` | M7 | 5 |
@@ -59,7 +70,8 @@ covered by two normal tests instead (see §6).
 | `components/__tests__/PipelineRow.test.jsx` | M6 | 3 |
 | `components/__tests__/RegisterViewer.test.jsx` | M6 | 3 |
 | `utils/__tests__/timeline.test.js` | M6 | 8 |
-| **Total** | | **61** |
+| `utils/__tests__/explain.test.js` | M6 | 3 |
+| **Total** | | **84** |
 
 The M6 suites used to be excluded in `vite.config.js` while the components were
 stubs; they are real tests now and run in CI.
