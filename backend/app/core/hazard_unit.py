@@ -54,6 +54,45 @@ def detect_hazard(id_instruction, ex_instruction):
     return True, message
 
 
+def detect_data_hazard(id_instruction, ex_instruction, mem_instruction):
+    """
+    Detect a read-after-write hazard when forwarding is disabled.
+
+    A stall is required when the instruction in ID reads a register written
+    by an instruction in EX or MEM. The producer in WB is not a hazard: WB
+    writes the register file before ID reads it in the same cycle.
+
+    Returns:
+        tuple: (should_stall, message)
+    """
+    if id_instruction is None:
+        return False, None
+
+    id_sources = {
+        _normalize_register(register)
+        for register in id_instruction.source_registers()
+    }
+    id_sources.discard(None)
+    id_sources.discard("R0")
+    if not id_sources:
+        return False, None
+
+    for stage, producer in (("EX", ex_instruction), ("MEM", mem_instruction)):
+        if producer is None:
+            continue
+        destination = _normalize_register(producer.destination_register())
+        if destination is None or destination == "R0" or destination not in id_sources:
+            continue
+        message = (
+            f"Data hazard on {destination} (forwarding is off): "
+            f"instruction {producer.instruction_id} "
+            f"({producer.text}) is in {stage}"
+        )
+        return True, message
+
+    return False, None
+
+
 def resolve_forwarding(ex_instruction, mem_instruction, wb_instruction):
     """
     Determine the forwarding source for each register read by EX.

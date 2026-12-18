@@ -29,8 +29,28 @@ def control_unit():
             ControlSignals("OR", False, True, False, False, False)
         ),
         (
+            "XOR",
+            ControlSignals("XOR", False, True, False, False, False)
+        ),
+        (
             "ADDI",
             ControlSignals("ADD", True, True, False, False, False)
+        ),
+        (
+            "XORI",
+            ControlSignals("XOR", True, True, False, False, False)
+        ),
+        (
+            "SLL",
+            ControlSignals("SLL", True, True, False, False, False)
+        ),
+        (
+            "SRL",
+            ControlSignals("SRL", True, True, False, False, False)
+        ),
+        (
+            "SRA",
+            ControlSignals("SRA", True, True, False, False, False)
         ),
         (
             "LW",
@@ -60,6 +80,20 @@ def test_decode_is_case_insensitive(control_unit):
     signals = control_unit.decode(instruction)
 
     assert signals.alu_op == "ADD"
+
+
+@pytest.mark.parametrize("opcode", ["BEQ", "BNE", "BLT", "BGE"])
+def test_decode_branches(control_unit, opcode):
+    signals = control_unit.decode(Instruction(opcode=opcode))
+
+    assert signals == ControlSignals(
+        None, False, False, False, False, False, branch=opcode
+    )
+    assert signals.branch == opcode
+
+
+def test_non_branch_has_no_branch_signal(control_unit):
+    assert control_unit.decode(Instruction(opcode="ADD")).branch is None
 
 
 def test_unsupported_instruction(control_unit):

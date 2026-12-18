@@ -186,32 +186,42 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 - **5-stage pipeline** — IF, ID, EX, MEM, WB, one stage per cycle per instruction.
 - **Data forwarding** — MEM → EX and WB → EX paths; MEM has priority over WB; `R0` is never forwarded.
 - **Load-use hazard detection** — a single-cycle stall (bubble inserted into EX) when an instruction reads the destination of a `LW` still in EX.
+- **Pipeline switches** — turn **Forwarding** off to see data-hazard stalls until WB, or turn **Load-use stall** off to see why the hazard check is needed (the result becomes wrong).
+- **Cycle explanation** — a *Why this cycle?* card explains the selected cycle: stalls, forwarded values, branch decisions and flushed instructions, register write-backs and memory writes.
 - **Clear error reporting** — *every* invalid line is collected and returned with its line number, not just the first one.
 - **`.asm` file upload** or direct code input through the REST API.
 - **Interactive API docs** (Swagger UI) at `/docs`.
+- **AI Compiler (optional)** — paste a Python or C function, get assembly for this ISA, checked by the simulator itself. See [AI Compiler](#ai-compiler).
 - **Tested** — unit tests per component, golden-program tests, API and end-to-end tests; CI on every push.
 
 ## Supported ISA
 
 | Type | Instructions | Example |
 |---|---|---|
-| R-type | `ADD` `SUB` `AND` `OR` | `ADD R3, R1, R2` |
-| Immediate | `ADDI` | `ADDI R1, R0, 10` |
+| R-type | `ADD` `SUB` `AND` `OR` `XOR` | `ADD R3, R1, R2` |
+| Immediate | `ADDI` `XORI` | `ADDI R1, R0, 10` |
+| Shift | `SLL` `SRL` `SRA` | `SLL R3, R1, 2` |
 | Load | `LW` | `LW R2, 4(R1)` |
 | Store | `SW` | `SW R1, 4(R2)` |
+| Branch | `BEQ` `BNE` `BLT` `BGE` | `BNE R1, R0, loop` |
 | No-op | `NOP` | `NOP` |
 
 - 32 registers `R0`–`R31`; `R0` is hard-wired to `0`.
 - Immediates: `-32768 … 32767` (decimal or `0x` hex).
+- Shift amounts are immediates in `0 … 31`; `SLL` shifts left (32-bit wrap), `SRL` is logical (unsigned), `SRA` is arithmetic (sign-preserving).
 - 32-bit signed wrap-around arithmetic.
 - Data memory: word-aligned addresses `0 … 4092`; unwritten words read as `0`.
 - Comments start with `#` or `;`. Max 200 instructions per program.
+- Labels (`loop:`) name the next instruction. A branch target is a label or a 0-based instruction index; `instruction_count` means "leave the program".
+- `.text` / `.data` sections: `.word v1, v2, …` in `.data` initialises consecutive memory words before the first cycle, and a data label names that word's byte address (`LW R1, values(R0)`).
+- `BLT` / `BGE` compare **signed** 32-bit values.
 
 ## Pipeline semantics
 
 - An instruction advances **at most one stage per cycle**.
 - A stall happens **only** for load-use: `LW` in EX and the instruction in ID reads its destination. It costs exactly **one cycle** — ID holds, IF freezes, EX gets a bubble, and the value is forwarded from WB one cycle later.
-- Total cycles: `N + 4 + stalls`.
+- A **taken branch** is resolved in EX. The two younger instructions (in ID and IF) are squashed and fetch restarts at the target, so every taken branch costs **two cycles**. A not-taken branch costs nothing.
+- Straight-line programs: `N + 4 + stalls`. With branches: `executed + 4 + stalls + 2 × taken`. A backward branch can repeat instructions, so `executed` may be larger than `N`; a loop that never ends is stopped by the 1000-cycle limit.
 
 Example — `examples/load_use.asm` (1 load-use stall):
 
@@ -258,6 +268,7 @@ backend/
     core/                     parser, instruction model, ALU, registers, memory,
                               control unit, processor, hazard unit, errors
     simulator/                pipeline state, cycle engine, history
+    ai/                       AI Compiler (LLM + sandbox + verification), on top of the core
   tests/                      one test module per component + golden programs
 docs/                         architecture, API contract, ISA spec, test plan/report
 examples/                     reference .asm programs (incl. two error cases)
@@ -271,16 +282,75 @@ frontend/src/                 React components, hooks, API client, mock fixtures
 | `GET` | `/api/health` | Status, version, and which engine answered (`real` / `unavailable`) |
 | `POST` | `/api/simulate` | Simulate `{"code": "..."}` |
 | `POST` | `/api/simulate/upload` | Simulate an uploaded `.asm` file (≤ 100 KB, UTF-8) |
+| `POST` | `/api/ai/compile` | Compile `{"source_code", "language": "python"\|"c"}` to assembly and verify it (needs an LLM key) |
 
 Invalid assembly is a **normal result** (HTTP 200, `success: false`, with an `errors[]` list), so the UI never has to branch on missing keys. Only transport problems use `400` / `413` / `422`.
 
 Each response contains `total_cycles`, `stall_count`, `forward_count`, the parsed `instructions`, a per-cycle `history` (stages, forwards, registers, memory, stall info) and the `final_state`.
 Full schema: [`docs/api-contract.md`](docs/api-contract.md).
 
+## AI Compiler
+
+Paste one Python or C function; the backend asks an LLM (Gemini or Groq free tier) for assembly in **this** ISA, then checks the result with the real parser and simulator. The core simulator and parser are untouched and stay deterministic; the AI only runs on top of them.
+
+```text
+code ──▶ pre-check ──▶ LLM translate ──▶ parser ──(errors back to the LLM, ≤ 3 repairs)──▶
+      run the ORIGINAL code in a sandbox  ◀── compare final registers / memory ──▶ simulator
+      ──▶ reorder to remove load-use stalls (dependence-checked) ──▶ re-verify ──▶ result
+```
+
+The result has the final assembly, cycles and stalls before / after, a short explanation of each hazard, and `verification: passed | failed | unverified`. **Assembly that fails verification is never returned.** Full schema: [`docs/api-contract.md` §8](docs/api-contract.md).
+
+### Configure (never commit keys)
+
+The easiest way for local development is a `backend/.env` file (already in `.gitignore`):
+
+```bash
+cp backend/.env.example backend/.env   # then fill in the values
+```
+
+Or set the variables in the environment (they win over `.env`):
+
+```bash
+export MICROARCH_LLM_PROVIDER=gemini        # or: groq
+export GEMINI_API_KEY=...                   # or GROQ_API_KEY=...
+export MICROARCH_LLM_MODEL=<model id>       # required; model names and free-tier access change often
+```
+
+On Windows PowerShell use `Copy-Item backend\.env.example backend\.env` and `$env:NAME = "value"`. Without these the endpoint answers `503`; everything else keeps working, and programs the pre-check rejects still get their explanation without a key.
+
+### What it can compile
+
+The ISA has no multiply, divide or modulo, and `and`/`or` of conditions is not supported. Everything in the table below can be compiled.
+
+| Supported | Not supported (clear message, no guessing) |
+|---|---|
+| one function; `int` scalars and `int` arrays as parameters | several functions, globals, helper calls, recursion |
+| `+`, `-`, `&`, `\|`, `^`, assignments, `+= -= &= \|= ^=`, unary `-`, `<<`/`>>` by a constant 0..31 | `*`, `/`, `%`, `~`, shifts by a variable or ≥ 32, floats, strings |
+| `if`/`else`, comparisons `== != < <= > >=`, `while` (branches + labels) | `and`/`or`, the ternary operator, `goto`, `switch` |
+| `for i in range(CONSTANT)` / C `for (i = 0; i < CONSTANT; i++)`, **unrolled** (≤ 64 iterations per loop) | `for` loops whose bound is not a constant |
+| arrays up to 32 elements; the program must fit in 200 instructions | pointers, local arrays, `.data`/`.word` in generated assembly |
+
+Python input must be a single `def`; its parameters are the inputs and `return` is the output. Python type annotations are ignored.
+
+### How "verified" is decided
+
+The original code runs on 7 deterministic inputs (zeros, ones, a fixed mix, three random sets, 32-bit extremes). The same values are loaded into the simulator, and the return register plus every array must match, with 32-bit wrap-around. Programs with branches keep their branch labels as absolute targets. Reordering is skipped for programs with branches. For straight-line programs, a reordering is accepted only if it keeps every register and memory dependence, has strictly fewer stalls, and still verifies. Otherwise the unreordered, verified program is returned.
+
+C is verified by compiling it with `gcc`/`cc` on the server. If there is no compiler the status is `unverified` (the assembly is still returned, clearly labelled).
+
+### Security notes
+
+- API keys come from environment variables; they are sent in a header (never in a URL), never logged and never returned.
+- The original code runs in a separate, isolated interpreter / process with a wall-clock timeout, CPU and memory limits (POSIX), an empty environment and a temp directory. Python is restricted to an allowlisted subset (no imports, no calls except `range`); C is restricted to a token allowlist with only `<stdint.h>`.
+- **This is not a container.** There is no network or filesystem namespace, and on Windows the CPU/memory limits are unavailable (only the timeout applies). If you expose the endpoint to the internet, run the backend in a container without network access and rate-limit the endpoint (each request makes up to 6 LLM calls).
+
 ## Example programs
 
 | File | Demonstrates | Result |
 |---|---|---|
+| `branches.asm` | a counted loop with `BNE` | 30 cycles · 0 stalls · 7 forwards · `R2=R3=15` |
+| `directives.asm` | `.data` / `.word` initial memory and data labels | 8 cycles · 0 stalls · 1 forward · memory `{"0": 10, "4": 20}` |
 | `basic.asm` | simple dependent arithmetic with forwarding | 7 cycles · 2 forwards |
 | `independent.asm` | no hazards and no forwarding | 9 cycles · 0 forwards |
 | `forwarding.asm` | a chain of back-to-back dependencies | 8 cycles · 3 forwards |

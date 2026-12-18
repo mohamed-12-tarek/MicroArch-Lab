@@ -100,7 +100,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 2,
@@ -156,7 +158,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 3,
@@ -216,7 +220,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 4,
@@ -287,7 +293,9 @@
       },
       "memory": {},
       "completed": 0,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 5,
@@ -357,7 +365,9 @@
         "instruction_id": 3,
         "register": "R2",
         "reason": "Load-use hazard on R2: instruction 2 (LW R2, 0(R0)) is in EX"
-      }
+      },
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 6,
@@ -419,7 +429,9 @@
         "0": 40
       },
       "completed": 2,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 7,
@@ -484,7 +496,9 @@
         "0": 40
       },
       "completed": 3,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 8,
@@ -538,7 +552,9 @@
         "0": 40
       },
       "completed": 3,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     },
     {
       "cycle": 9,
@@ -592,7 +608,9 @@
         "0": 40
       },
       "completed": 4,
-      "stall": null
+      "stall": null,
+      "branch": null,
+      "flushed": []
     }
   ],
   "final_state": {

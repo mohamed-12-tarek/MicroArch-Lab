@@ -148,6 +148,8 @@ class SimulationHistory:
             "memory": deepcopy(processor_snapshot["memory"]),
             "completed": self.completed_instructions,
             "stall": deepcopy(self._snapshot_stall(state)),
+            "branch": deepcopy(self._get_value(state, "branch", None)),
+            "flushed": deepcopy(self._get_value(state, "flushed", []) or []),
         }
 
         self.history.append(snapshot)

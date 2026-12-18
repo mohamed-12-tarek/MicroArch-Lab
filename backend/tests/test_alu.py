@@ -24,6 +24,44 @@ def test_or(alu):
     assert alu.execute("OR", 0b1010, 0b1100) == 0b1110
 
 
+def test_xor(alu):
+    assert alu.execute("XOR", 0b1010, 0b1100) == 0b0110
+
+
+def test_xor_with_negative_values(alu):
+    assert alu.execute("XOR", -1, 0) == -1
+    assert alu.execute("XOR", -1, -1) == 0
+
+
+def test_shift_left(alu):
+    assert alu.execute("SLL", 0b1011, 2) == 0b101100
+    assert alu.execute("SLL", 0x40000000, 1) == -2147483648
+
+
+def test_shift_right_logical_treats_the_value_as_unsigned(alu):
+    assert alu.execute("SRL", -1, 1) == 2147483647
+    assert alu.execute("SRL", -8, 28) == 15
+    assert alu.execute("SRL", 8, 2) == 2
+
+
+def test_shift_right_arithmetic_keeps_the_sign(alu):
+    assert alu.execute("SRA", -8, 1) == -4
+    assert alu.execute("SRA", -1, 31) == -1
+    assert alu.execute("SRA", 8, 2) == 2
+
+
+def test_shift_amount_zero_is_a_no_op(alu):
+    for op in ("SLL", "SRL", "SRA"):
+        assert alu.execute(op, -123, 0) == -123
+
+
+@pytest.mark.parametrize("amount", [-1, 32, 100])
+def test_invalid_shift_amount(alu, amount):
+    for op in ("SLL", "SRL", "SRA"):
+        with pytest.raises(ValueError):
+            alu.execute(op, 1, amount)
+
+
 def test_negative_numbers(alu):
     assert alu.execute("ADD", -10, 5) == -5
 

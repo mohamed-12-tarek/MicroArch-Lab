@@ -28,6 +28,8 @@ export function useSimulation() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [speed, setSpeedState] = useState(DEFAULT_SPEED_MS);
   const [isLoading, setIsLoading] = useState(false);
+  const [forwarding, setForwarding] = useState(true);
+  const [loadUseStall, setLoadUseStall] = useState(true);
 
   const totalCycles = Number(result?.total_cycles) || 0;
 
@@ -57,12 +59,12 @@ export function useSimulation() {
       setCode(nextCode);
 
       try {
-        applyResponse(await simulateCode(nextCode));
+        applyResponse(await simulateCode(nextCode, { forwarding, loadUseStall }));
       } finally {
         setIsLoading(false);
       }
     },
-    [applyResponse, code],
+    [applyResponse, code, forwarding, loadUseStall],
   );
 
   const runFile = useCallback(
@@ -75,12 +77,12 @@ export function useSimulation() {
       try {
         const text = await readFileText(file);
         if (typeof text === 'string') setCode(text);
-        applyResponse(await simulateFile(file));
+        applyResponse(await simulateFile(file, { forwarding, loadUseStall }));
       } finally {
         setIsLoading(false);
       }
     },
-    [applyResponse],
+    [applyResponse, forwarding, loadUseStall],
   );
 
   const step = useCallback(() => {
@@ -143,6 +145,10 @@ export function useSimulation() {
     speed,
     isLoading,
     totalCycles,
+    forwarding,
+    setForwarding,
+    loadUseStall,
+    setLoadUseStall,
     runCode,
     runFile,
     step,

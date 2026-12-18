@@ -5,18 +5,27 @@ names and method names below must not change.
 
 Field mapping per opcode
 ------------------------
-ADD/SUB/AND/OR  ADD R3, R1, R2   -> rd=R3, rs1=R1, rs2=R2
-ADDI            ADDI R1, R0, 10  -> rd=R1, rs1=R0, immediate=10
-LW              LW R3, 4(R2)     -> rd=R3, rs1=R2 (base), immediate=4
-SW              SW R1, 4(R2)     -> rs2=R1 (value), rs1=R2 (base), immediate=4, rd=None
-NOP             NOP              -> everything None
+ADD/SUB/AND/OR/XOR  ADD R3, R1, R2   -> rd=R3, rs1=R1, rs2=R2
+ADDI/XORI           ADDI R1, R0, 10  -> rd=R1, rs1=R0, immediate=10
+SLL/SRL/SRA         SLL R1, R2, 3    -> rd=R1, rs1=R2, immediate=3 (shift amount)
+LW                  LW R3, 4(R2)     -> rd=R3, rs1=R2 (base), immediate=4
+SW                  SW R1, 4(R2)     -> rs2=R1 (value), rs1=R2 (base), immediate=4, rd=None
+BEQ/BNE/BLT/BGE     BEQ R1, R2, 7    -> rs1=R1, rs2=R2, immediate=7 (target instruction index)
+NOP                 NOP              -> everything None
 """
 
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-R_TYPE_OPCODES = ("ADD", "SUB", "AND", "OR")
-SUPPORTED_OPCODES = R_TYPE_OPCODES + ("ADDI", "LW", "SW", "NOP")
+R_TYPE_OPCODES = ("ADD", "SUB", "AND", "OR", "XOR")
+SHIFT_OPCODES = ("SLL", "SRL", "SRA")
+BRANCH_OPCODES = ("BEQ", "BNE", "BLT", "BGE")
+SUPPORTED_OPCODES = (
+    R_TYPE_OPCODES
+    + ("ADDI", "XORI", "LW", "SW", "NOP")
+    + BRANCH_OPCODES
+    + SHIFT_OPCODES
+)
 
 REGISTER_COUNT = 32
 IMMEDIATE_MIN = -32768
@@ -42,9 +51,9 @@ class Instruction:
 
         R0 is NOT filtered out here; the hazard unit decides to ignore it.
         """
-        if self.opcode in R_TYPE_OPCODES or self.opcode == "SW":
+        if self.opcode in R_TYPE_OPCODES or self.opcode in ("SW",) + BRANCH_OPCODES:
             candidates = [self.rs1, self.rs2]
-        elif self.opcode in ("ADDI", "LW"):
+        elif self.opcode in ("ADDI", "XORI", "LW") or self.opcode in SHIFT_OPCODES:
             candidates = [self.rs1]
         else:  # NOP (or anything without sources)
             candidates = []
@@ -56,8 +65,8 @@ class Instruction:
         return result
 
     def destination_register(self) -> Optional[str]:
-        """Register this instruction writes, or None (SW and NOP)."""
-        if self.opcode in ("SW", "NOP"):
+        """Register this instruction writes, or None (SW, NOP and branches)."""
+        if self.opcode in ("SW", "NOP") or self.opcode in BRANCH_OPCODES:
             return None
         return self.rd
 
@@ -67,12 +76,14 @@ class Instruction:
         op = self.opcode
         if op in R_TYPE_OPCODES:
             return f"{op} {self.rd}, {self.rs1}, {self.rs2}"
-        if op == "ADDI":
+        if op in ("ADDI", "XORI") or op in SHIFT_OPCODES:
             return f"{op} {self.rd}, {self.rs1}, {self.immediate}"
         if op == "LW":
             return f"{op} {self.rd}, {self.immediate}({self.rs1})"
         if op == "SW":
             return f"{op} {self.rs2}, {self.immediate}({self.rs1})"
+        if op in BRANCH_OPCODES:
+            return f"{op} {self.rs1}, {self.rs2}, {self.immediate}"
         return op  # NOP
 
     def to_dict(self) -> Dict[str, Any]:

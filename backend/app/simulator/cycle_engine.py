@@ -3,7 +3,7 @@
 from typing import Any, Optional
 
 from app.core.errors import SimulationError
-from app.core.hazard_unit import detect_hazard, resolve_forwarding
+from app.core.hazard_unit import detect_data_hazard, detect_hazard, resolve_forwarding
 from .pipeline_state import PipelineState, StageSlot
 
 
@@ -18,9 +18,17 @@ class CycleEngine:
     Uses the M5 Hazard Unit for stall detection and forwarding.
     """
 
-    def __init__(self, processor: Any, instructions: list):
+    def __init__(
+        self,
+        processor: Any,
+        instructions: list,
+        forwarding: bool = True,
+        load_use_stall: bool = True,
+    ):
         self.processor = processor
         self.instructions = list(instructions)
+        self.forwarding = bool(forwarding)
+        self.load_use_stall = bool(load_use_stall)
         self._current_forwards: list[dict[str, Any]] = []
 
     # =========================================================
@@ -142,13 +150,19 @@ class CycleEngine:
         mem_slot: Optional[StageSlot],
         wb_slot: Optional[StageSlot],
     ) -> dict:
-        if self._is_empty_slot(ex_slot):
+        if self._is_empty_slot(ex_slot) or not self.forwarding:
             return {}
+
+        mem_instruction = self._slot_instruction(mem_slot)
+        if not self.load_use_stall and self._is_load(mem_instruction):
+            # Hazard detection is off: the load value in MEM is not ready, and
+            # it is not forwarded either, so EX keeps the stale value read in ID.
+            mem_instruction = None
 
         return self._run_component(
             lambda: resolve_forwarding(
                 self._slot_instruction(ex_slot),
-                self._slot_instruction(mem_slot),
+                mem_instruction,
                 self._slot_instruction(wb_slot),
             ),
             ex_slot.instruction,
@@ -241,6 +255,12 @@ class CycleEngine:
         instruction = slot.instruction
         control = self._decode(instruction)
 
+        # Branches compare their two source registers; they write no register.
+        branch = getattr(control, "branch", None)
+        if branch:
+            self._execute_branch(slot, branch)
+            return
+
         # NOP has no ALU operation.
         if control.alu_op is None:
             return
@@ -269,6 +289,67 @@ class CycleEngine:
         # LW gets its final write_value later in MEM.
         if control.reg_write and not control.mem_to_reg:
             slot.write_value = result
+
+    def _execute_branch(self, slot: StageSlot, mnemonic: str) -> None:
+        """Evaluate a conditional branch and record its outcome in the slot.
+
+        Signed comparison is done on the 32-bit register values directly, so
+        ``BLT``/``BGE`` are correct even when ``SUB`` would overflow.  The
+        control hazard itself (flushing the two younger instructions) is
+        handled in :meth:`_resolve_branch`.
+        """
+        instruction = slot.instruction
+
+        if slot.rs1_value is None or slot.rs2_value is None:
+            self._raise_for_instruction("Missing branch operands in EX stage.", instruction)
+        if instruction.immediate is None:
+            self._raise_for_instruction("Missing branch target in EX stage.", instruction)
+
+        left, right = slot.rs1_value, slot.rs2_value
+        op = mnemonic.upper()
+
+        if op == "BEQ":
+            taken = left == right
+        elif op == "BNE":
+            taken = left != right
+        elif op == "BLT":
+            taken = left < right
+        elif op == "BGE":
+            taken = left >= right
+        else:  # pragma: no cover - control unit only emits the four above
+            self._raise_for_instruction(f"Unsupported branch: {op}.", instruction)
+
+        slot.branch_target = instruction.immediate
+        slot.branch_taken = taken
+
+    @staticmethod
+    def _resolve_branch(state: PipelineState) -> None:
+        """Flush IF/ID and redirect the PC when the branch in EX is taken.
+
+        The branch condition is known at the end of EX, so the two instructions
+        younger than it (in ID and IF) have already been fetched: they are
+        squashed and the fetch unit restarts at the target.  A taken branch
+        therefore costs exactly **two** cycles, regardless of distance.
+        """
+        ex_slot = state.EX
+        if ex_slot is None or not ex_slot.branch_taken:
+            return
+
+        flushed = []
+        for stage_name in ("ID", "IF"):
+            slot = getattr(state, stage_name)
+            if slot is not None and not slot.is_empty:
+                flushed.append(
+                    {
+                        "stage": stage_name,
+                        "instruction_id": slot.instruction.instruction_id,
+                        "text": slot.instruction.text,
+                    }
+                )
+        state.flushed = flushed
+        state.IF = None
+        state.ID = None
+        state.pc = ex_slot.branch_target
 
     # =========================================================
     # MEM Stage
@@ -300,11 +381,22 @@ class CycleEngine:
     def _detect_stall(self, state: PipelineState) -> tuple[bool, Optional[str]]:
         id_instruction = self._slot_instruction(state.ID)
         ex_instruction = self._slot_instruction(state.EX)
+        mem_instruction = self._slot_instruction(state.MEM)
 
-        if id_instruction is None or ex_instruction is None:
+        if id_instruction is None:
             return False, None
 
-        result = self._run_component(lambda: detect_hazard(id_instruction, ex_instruction), id_instruction)
+        if not self.forwarding:
+            result = self._run_component(
+                lambda: detect_data_hazard(id_instruction, ex_instruction, mem_instruction),
+                id_instruction,
+            )
+        elif not self.load_use_stall:
+            return False, None
+        elif ex_instruction is None:
+            return False, None
+        else:
+            result = self._run_component(lambda: detect_hazard(id_instruction, ex_instruction), id_instruction)
 
         if result is None:
             return False, None
@@ -384,6 +476,21 @@ class CycleEngine:
 
         # Execute the ALU operation.
         self._execute(new_state.EX)
+
+        # Record the branch outcome for the cycle explanation.
+        if not self._is_empty_slot(new_state.EX):
+            branch_slot = new_state.EX
+            control = self._decode(branch_slot.instruction)
+            if getattr(control, "branch", None):
+                new_state.branch = {
+                    "instruction_id": self._instruction_id(branch_slot.instruction),
+                    "text": branch_slot.instruction.text,
+                    "taken": bool(branch_slot.branch_taken),
+                    "target": branch_slot.branch_target,
+                }
+
+        # A taken branch squashes the two younger instructions and sets the PC.
+        self._resolve_branch(new_state)
 
         # Perform memory access.
         self._memory_access(new_state.MEM)

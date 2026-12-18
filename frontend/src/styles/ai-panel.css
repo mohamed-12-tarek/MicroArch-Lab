@@ -1,0 +1,230 @@
+/* owner: AI — AI Compiler panel. Uses the M6 tokens from theme.css only. */
+
+.ai-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 20px;
+  background: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--m6-radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.ai-panel__input,
+.ai-panel__output {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ai-panel__lead {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.ai-panel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-panel__field label {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ai-panel__field select,
+.ai-panel__textarea {
+  padding: 9px 12px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--m6-radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+}
+
+.ai-panel__field select {
+  align-self: flex-start;
+  min-width: 140px;
+}
+
+.ai-panel__textarea {
+  min-height: 190px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
+.ai-panel__textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.ai-panel__field select:focus-visible,
+.ai-panel__textarea:focus-visible,
+.ai-panel__send:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ai-panel__empty {
+  margin: 0;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--m6-radius-sm);
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.ai-panel__verdict {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid;
+  border-radius: var(--m6-radius-sm);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.ai-panel__verdict--ok {
+  background: var(--green-soft);
+  border-color: var(--green-line);
+  color: var(--green-deep);
+}
+
+.ai-panel__verdict--bad {
+  background: var(--maroon-soft);
+  border-color: var(--maroon-line);
+  color: var(--maroon-deep);
+}
+
+.ai-panel__verdict--warn {
+  background: var(--orange-soft);
+  border-color: var(--orange-line);
+  color: var(--m6-stall-text);
+}
+
+.ai-panel__reason {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.ai-panel__errors,
+.ai-panel__warnings,
+.ai-panel__hazards ul {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+.ai-panel__errors {
+  color: var(--maroon-deep);
+}
+
+.ai-panel__warnings {
+  color: var(--ink-3);
+}
+
+.ai-panel code {
+  padding: 1px 5px;
+  background: var(--paper-deep);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.ai-panel__facts {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+}
+
+.ai-panel__facts > div {
+  flex: 1 1 0;
+  padding: 8px 12px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--m6-radius-sm);
+}
+
+.ai-panel__facts dt {
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+
+.ai-panel__facts dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  color: var(--ink);
+}
+
+.ai-panel__before {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+.ai-panel__asm {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: var(--paper-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--m6-radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.ai-panel__send {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 1px solid var(--maroon);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--maroon);
+  font-family: var(--font-display);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-panel__send:hover {
+  background: var(--maroon-soft);
+}
+
+.ai-panel__hazards h3 {
+  margin: 0 0 6px;
+  font-size: 0.9375rem;
+}
+
+.ai-panel__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 1080px) {
+  .ai-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-panel * {
+    transition: none;
+  }
+}

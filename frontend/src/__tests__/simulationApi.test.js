@@ -112,6 +112,23 @@ describe('simulationApi', () => {
     expect(result.success).toBe(true);
   });
 
+  it('sends the pipeline switches in the body and on upload', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(successResponse));
+
+    await simulateCode('ADDI R1, R0, 10', { forwarding: false, loadUseStall: false });
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1].body)).toEqual({
+      code: 'ADDI R1, R0, 10',
+      forwarding: false,
+      load_use_stall: false,
+    });
+
+    const file = new File(['ADDI R1, R0, 5'], 'program.asm', { type: 'text/plain' });
+    await simulateFile(file, { forwarding: false, loadUseStall: true });
+    expect(vi.mocked(fetch).mock.calls[1][0]).toBe(
+      '/api/simulate/upload?forwarding=false&load_use_stall=true',
+    );
+  });
+
   it('does not throw and returns a request error when FormData cannot be built', async () => {
     const result = await simulateFile(undefined);
 

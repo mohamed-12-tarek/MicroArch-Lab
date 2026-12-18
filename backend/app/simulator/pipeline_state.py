@@ -13,6 +13,8 @@ class StageSlot:
         rs2_value: Value read for source register 2.
         alu_result: Result calculated in EX.
         write_value: Final value that will be written back to a register.
+        branch_target: Target instruction index, set when a branch is in EX.
+        branch_taken: True when that branch condition held (EX flush signal).
     """
 
     instruction: Optional[Any] = None
@@ -20,6 +22,8 @@ class StageSlot:
     rs2_value: Optional[int] = None
     alu_result: Optional[int] = None
     write_value: Optional[int] = None
+    branch_target: Optional[int] = None
+    branch_taken: bool = False
 
     def copy(self) -> "StageSlot":
         """Return an independent copy of this stage slot."""
@@ -29,6 +33,8 @@ class StageSlot:
             rs2_value=self.rs2_value,
             alu_result=self.alu_result,
             write_value=self.write_value,
+            branch_target=self.branch_target,
+            branch_taken=self.branch_taken,
         )
 
     @property
@@ -59,6 +65,10 @@ class PipelineState:
     stall: bool = False
     stall_reason: Optional[str] = None
 
+    # Explanation metadata for the recorded snapshot (not pipeline state).
+    branch: Optional[dict[str, Any]] = None
+    flushed: list[dict[str, Any]] = field(default_factory=list)
+
     def copy(self) -> "PipelineState":
         """Return a new state without modifying the original state."""
 
@@ -75,6 +85,8 @@ class PipelineState:
             forwards=[event.copy() for event in self.forwards],
             stall=self.stall,
             stall_reason=self.stall_reason,
+            branch=dict(self.branch) if self.branch is not None else None,
+            flushed=[dict(item) for item in self.flushed],
         )
 
     def is_empty(self) -> bool:

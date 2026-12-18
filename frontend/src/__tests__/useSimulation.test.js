@@ -52,7 +52,10 @@ describe('useSimulation', () => {
       await result.current.runCode('ADDI R1, R0, 10');
     });
 
-    expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10');
+    expect(simulateCode).toHaveBeenCalledWith('ADDI R1, R0, 10', {
+      forwarding: true,
+      loadUseStall: true,
+    });
     expect(result.current.result).toEqual(successResult);
     expect(result.current.errors).toEqual([]);
     expect(result.current.currentCycle).toBe(1);
@@ -82,7 +85,10 @@ describe('useSimulation', () => {
       await result.current.runFile(file);
     });
 
-    expect(simulateFile).toHaveBeenCalledWith(file);
+    expect(simulateFile).toHaveBeenCalledWith(file, {
+      forwarding: true,
+      loadUseStall: true,
+    });
     expect(result.current.code).toBe('LW R2, 0(R0)');
     expect(result.current.result).toEqual(successResult);
   });

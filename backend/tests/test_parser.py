@@ -17,11 +17,31 @@ def messages(code):
     return [(e.line, e.message) for e in result.errors]
 
 
-# ---------- valid instructions (all 8) ----------
+# ---------- valid instructions (all 17) ----------
 def test_add_sub_and_or():
     for op in ("ADD", "SUB", "AND", "OR"):
         (i,) = ok(f"{op} R3, R1, R2")
         assert (i.opcode, i.rd, i.rs1, i.rs2, i.immediate) == (op, "R3", "R1", "R2", None)
+
+
+def test_xor():
+    (i,) = ok("XOR R3, R1, R2")
+    assert (i.opcode, i.rd, i.rs1, i.rs2, i.immediate) == ("XOR", "R3", "R1", "R2", None)
+
+
+def test_xori():
+    (i,) = ok("XORI R1, R0, 0x0F")
+    assert (i.opcode, i.rd, i.rs1, i.rs2, i.immediate) == (
+        "XORI", "R1", "R0", None, 15
+    )
+
+
+@pytest.mark.parametrize("op", ["SLL", "SRL", "SRA"])
+def test_shifts_use_an_immediate_amount(op):
+    (i,) = ok(f"{op} R1, R2, 3")
+    assert (i.opcode, i.rd, i.rs1, i.rs2, i.immediate) == (op, "R1", "R2", None, 3)
+    assert i.text == f"{op} R1, R2, 3"
+    assert i.source_registers() == ["R2"]
 
 
 def test_addi():
@@ -42,6 +62,23 @@ def test_sw_matches_spec_example():
 def test_nop():
     (i,) = ok("NOP")
     assert i.opcode == "NOP" and i.rd is None and i.rs1 is None and i.rs2 is None
+
+
+@pytest.mark.parametrize("op", ["BEQ", "BNE", "BLT", "BGE"])
+def test_branches(op):
+    ins = ok(f"{op} R1, R2, 1\nNOP")
+    branch = ins[0]
+    assert (branch.opcode, branch.rd, branch.rs1, branch.rs2, branch.immediate) == (
+        op, None, "R1", "R2", 1
+    )
+    assert branch.text == f"{op} R1, R2, 1"
+    assert branch.source_registers() == ["R1", "R2"]
+    assert branch.destination_register() is None
+
+
+def test_branch_target_may_be_the_instruction_after_the_program():
+    (branch,) = ok("BEQ R1, R0, 1")
+    assert branch.immediate == 1  # instruction_count == 1 -> leave the program
 
 
 # ---------- formatting leniency ----------
@@ -118,8 +155,182 @@ def test_unsupported_instruction_lowercase_reported_uppercase():
     assert messages("mult r1, r2, r3") == [(1, "Unsupported instruction: MULT")]
 
 
-def test_label_is_unsupported():
-    assert messages("loop: NOP")[0][1].startswith("Unsupported instruction:")
+def test_label_resolves_to_the_next_instruction():
+    ins = ok("top:\nADDI R1, R0, 1\nBNE R1, R0, top")
+    assert ins[1].immediate == 0
+
+
+def test_label_can_share_a_line_with_an_instruction():
+    ins = ok("start: ADDI R1, R0, 1\nBNE R1, R0, start")
+    assert ins[0].text == "ADDI R1, R0, 1"
+    assert ins[0].line_number == 1
+    assert ins[1].immediate == 0
+
+
+def test_forward_label_reference():
+    ins = ok("BEQ R1, R0, end\nADDI R2, R0, 1\nend:\nNOP")
+    assert ins[0].immediate == 2
+
+
+def test_label_at_end_targets_program_exit():
+    ins = ok("BEQ R1, R0, end\nNOP\nend:")
+    assert ins[0].immediate == 2
+
+
+def test_labels_do_not_count_as_instructions():
+    ins = ok("a:\nb:\nNOP\nc: NOP")
+    assert [i.instruction_id for i in ins] == [0, 1]
+
+
+def test_shift_amount_out_of_range():
+    assert messages("SLL R1, R2, 32") == [
+        (1, "Invalid shift amount: 32 (expected 0..31)")
+    ]
+    assert messages("SRL R1, R2, -1") == [
+        (1, "Invalid shift amount: -1 (expected 0..31)")
+    ]
+    assert messages("SRA R1, R2, abc") == [
+        (1, "Invalid shift amount: abc (expected 0..31)")
+    ]
+
+
+def test_shift_amount_may_be_hex():
+    assert ok("SLL R1, R2, 0x1F")[0].immediate == 31
+
+
+# ---------- directives ----------
+def test_word_initializes_consecutive_addresses():
+    result = parse(".data\n.word 10, 20\n.word 0xFFFFFFFF\n.text\nNOP")
+
+    assert result.success
+    assert result.data == [(0, 10), (4, 20), (8, 4294967295)]
+    assert len(result.instructions) == 1
+
+
+def test_data_labels_name_the_next_word_address():
+    result = parse(
+        ".data\n"
+        "first: .word 10\n"
+        "second: .word 20\n"
+        ".text\n"
+        "LW R1, first(R0)\n"
+        "LW R2, second(R0)"
+    )
+
+    assert result.success
+    assert result.data == [(0, 10), (4, 20)]
+    assert [i.immediate for i in result.instructions] == [0, 4]
+
+
+def test_data_label_may_be_referenced_before_it_is_defined():
+    result = parse("LW R1, value(R0)\n.data\nvalue: .word 7")
+
+    assert result.success
+    assert result.instructions[0].immediate == 0
+    assert result.data == [(0, 7)]
+
+
+def test_data_label_can_be_used_by_sw():
+    result = parse(".data\nvalue: .word 0\n.text\nSW R1, value(R0)")
+
+    assert result.success
+    assert result.instructions[0].immediate == 0
+
+
+def test_text_is_the_default_section():
+    result = parse("NOP\n.data\n.word 1\n.text\nNOP")
+
+    assert result.success
+    assert [i.instruction_id for i in result.instructions] == [0, 1]
+
+
+def test_data_labels_do_not_count_as_instructions():
+    result = parse(".data\na: .word 1\n.data\nb: .word 2\n.text\nNOP\nNOP")
+
+    assert result.success
+    assert [i.instruction_id for i in result.instructions] == [0, 1]
+
+
+def test_instructions_are_rejected_in_the_data_section():
+    assert messages(".data\nADDI R1, R0, 1") == [
+        (2, "Instructions are only allowed in the .text section")
+    ]
+
+
+def test_word_is_rejected_in_the_text_section():
+    assert messages(".word 1") == [
+        (1, ".word is only allowed in the .data section")
+    ]
+
+
+def test_unsupported_directive():
+    assert messages(".align 4") == [(1, "Unsupported directive: .ALIGN")]
+
+
+def test_text_and_data_take_no_operands():
+    assert messages(".text 1") == [(1, "Directive .TEXT takes no operands")]
+    assert messages(".data x") == [(1, "Directive .DATA takes no operands")]
+
+
+def test_word_requires_a_value():
+    assert messages(".data\n.word") == [
+        (2, "Invalid operand count for .word: expected at least 1, got 0")
+    ]
+
+
+def test_empty_word_value():
+    assert messages(".data\n.word 1,,2") == [(2, "Empty .word value")]
+
+
+def test_invalid_word_value():
+    assert messages(".data\n.word abc") == [(2, "Invalid data value: abc")]
+
+
+def test_word_value_out_of_range():
+    msg = "Data value out of range (-2147483648..4294967295): "
+    assert messages(".data\n.word 4294967296") == [(2, msg + "4294967296")]
+    assert messages(".data\n.word -2147483649") == [(2, msg + "-2147483649")]
+
+
+def test_data_section_cannot_exceed_memory():
+    result = parse(".data\n.word " + ", ".join(["1"] * 1025))
+
+    assert not result.success
+    assert result.errors[-1].message.startswith("Data section too large:")
+
+
+def test_duplicate_label_across_sections():
+    assert messages("x: NOP\n.data\nx: .word 1") == [(3, "Duplicate label: x")]
+
+
+def test_data_label_cannot_be_a_branch_target():
+    assert messages(".data\nx: .word 1\n.text\nBEQ R1, R0, x") == [
+        (4, "Data label cannot be a branch target: x")
+    ]
+
+
+def test_unknown_data_label_in_a_memory_operand():
+    assert messages("LW R1, nope(R0)") == [(1, "Unknown data label: nope")]
+
+
+def test_unknown_label():
+    assert messages("BEQ R1, R2, nowhere") == [(1, "Unknown label: nowhere")]
+
+
+def test_duplicate_label():
+    assert messages("a: NOP\na: NOP") == [(2, "Duplicate label: a")]
+
+
+def test_branch_target_out_of_range():
+    assert messages("BEQ R1, R2, 9") == [(1, "Branch target out of range (0..1): 9")]
+
+
+def test_negative_branch_target_is_rejected():
+    assert messages("BEQ R1, R2, -1") == [(1, "Branch target out of range (0..1): -1")]
+
+
+def test_invalid_branch_target():
+    assert messages("BEQ R1, R2, 4x")[0][1].startswith("Invalid branch target:")
 
 
 def test_operand_count_too_few():
@@ -187,7 +398,7 @@ def test_memory_operand_errors():
     assert messages("LW R1, R2")[0][1].startswith("Invalid memory operand: R2")
     assert messages("LW R1, (R2)")[0][1].startswith("Invalid memory operand: (R2)")
     assert messages("LW R1, 4(R2")[0][1].startswith("Invalid memory operand: 4(R2")
-    assert messages("LW R1, abc(R2)") == [(1, "Invalid immediate: abc")]
+    assert messages("LW R1, abc(R2)") == [(1, "Unknown data label: abc")]
     assert messages("SW R1, 4(R32)") == [(1, "Invalid register: R32")]
     assert messages("SW R1, 40000(R2)")[0][1].startswith("Immediate out of range")
 
@@ -230,6 +441,10 @@ def test_one_error_per_line():
 
 def test_200_instructions_pass():
     assert len(ok("NOP\n" * 200)) == 200
+
+
+def test_labels_do_not_count_toward_the_limit():
+    assert len(ok("top:\n" + "NOP\n" * 200)) == 200
 
 
 def test_201_instructions_fail():

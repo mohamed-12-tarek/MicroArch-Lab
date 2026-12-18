@@ -439,6 +439,48 @@ class TestRealPrograms:
         assert result.stall_count == 1
         assert result.final_state["memory"] == {0: 7, 4: 7}
 
+    def test_branch_loop_sums_one_to_five(self):
+        result = run_asm(
+            "ADDI R1, R0, 5\n"
+            "ADDI R2, R0, 0\n"
+            "loop:\n"
+            "ADD R2, R2, R1\n"
+            "ADDI R1, R1, -1\n"
+            "BNE R1, R0, loop\n"
+            "ADDI R3, R2, 0"
+        )
+
+        # 18 executed instructions + 4 fill + 4 taken branches x 2 flushed cycles.
+        assert result.total_cycles == 30
+        assert result.stall_count == 0
+        assert reg(result, "R1") == 0
+        assert reg(result, "R2") == 15
+        assert reg(result, "R3") == 15
+
+    def test_taken_branch_leaves_a_two_cycle_bubble(self):
+        result = run_asm(
+            "ADDI R1, R0, 0\n"
+            "BEQ R1, R0, 3\n"
+            "ADDI R2, R0, 99\n"
+            "ADDI R3, R0, 7"
+        )
+
+        flush_cycle = next(
+            cycle for cycle in result.history
+            if cycle["stages"]["EX"]
+            and cycle["stages"]["EX"]["instruction_id"] == 1
+        )
+        assert flush_cycle["stages"]["ID"] is None
+        assert flush_cycle["stages"]["IF"] is None
+        assert reg(result, "R2") == 0
+        assert reg(result, "R3") == 7
+
+    def test_infinite_branch_loop_hits_the_cycle_limit(self):
+        with pytest.raises(SimulationError) as info:
+            run_asm("loop:\nBEQ R1, R0, loop")
+
+        assert "1000" in str(info.value)
+
     def test_wraps_to_32_bit_signed(self):
         result = run_asm(
             "ADDI R1, R0, 32767\nADD R2, R1, R1\nADD R3, R2, R2\nADD R4, R3, R3\n"
@@ -473,7 +515,8 @@ class TestResultShape:
     def test_every_cycle_has_all_fields(self, result):
         for cycle in result.history:
             assert set(cycle) == {
-                "cycle", "stages", "forwards", "registers", "memory", "completed", "stall"
+                "cycle", "stages", "forwards", "registers", "memory", "completed", "stall",
+                "branch", "flushed",
             }
             assert tuple(cycle["stages"]) == STAGES
 
@@ -651,6 +694,60 @@ class TestServiceIntegration:
         assert stalled[0].stall.instruction_id == 3
         assert stalled[0].cycle == 5
         assert response.final_state.memory == {"0": 40}
+
+    def test_branch_loop_through_the_service(self):
+        response = service.simulate_code(
+            "ADDI R1, R0, 5\nADDI R2, R0, 0\n"
+            "loop: ADD R2, R2, R1\nADDI R1, R1, -1\nBNE R1, R0, loop\n"
+            "ADDI R3, R2, 0"
+        )
+
+        assert response.success is True
+        assert response.total_cycles == 30
+        assert response.final_state.registers["R2"] == 15
+        assert response.final_state.registers["R3"] == 15
+
+    def test_directives_initialize_memory_through_the_service(self):
+        response = service.simulate_code(
+            ".data\n"
+            "first: .word 10\n"
+            "second: .word 20\n"
+            ".text\n"
+            "LW R1, first(R0)\n"
+            "LW R2, second(R0)\n"
+            "NOP\n"
+            "ADD R3, R1, R2"
+        )
+
+        assert response.success is True
+        assert response.total_cycles == 8
+        assert response.stall_count == 0
+        assert response.forward_count == 1
+        assert response.final_state.registers["R3"] == 30
+        assert response.final_state.memory == {"0": 10, "4": 20}
+
+    def test_word_values_are_visible_from_the_first_cycle(self):
+        response = service.simulate_code(
+            ".data\n.word 0xFFFFFFFF\n.text\nLW R1, 0(R0)"
+        )
+
+        assert response.success is True
+        assert response.final_state.registers["R1"] == -1
+        assert response.history[0].memory == {"0": -1}
+
+    def test_xor_and_shifts_through_the_service(self):
+        response = service.simulate_code(
+            "ADDI R1, R0, 6\n"
+            "XORI R2, R1, 3\n"
+            "SLL R3, R1, 1\n"
+            "SRL R4, R2, 1\n"
+            "SRA R5, R3, 2"
+        )
+
+        assert response.success is True
+        registers = response.final_state.registers
+        assert (registers["R1"], registers["R2"], registers["R3"]) == (6, 5, 12)
+        assert (registers["R4"], registers["R5"]) == (2, 3)
 
     def test_simulation_error_becomes_success_false_with_line(self):
         response = service.simulate_code("ADDI R1, R0, 2\nLW R2, 0(R1)")

@@ -278,6 +278,67 @@ def test_load_use_program_stalls_in_cycle_five(client, example_code):
 
 
 # ---------------------------------------------------------------------------
+# Pipeline option switches and explanation metadata
+# ---------------------------------------------------------------------------
+def test_simulate_accepts_the_forwarding_switch(client, example_code):
+    response = client.post(
+        "/api/simulate",
+        json={"code": example_code("basic.asm"), "forwarding": False},
+    )
+    body = response.json()
+    assert response.status_code == 200
+    assert body["success"] is True
+    assert body["total_cycles"] == 9
+    assert body["stall_count"] == 2
+    assert body["forward_count"] == 0
+    assert body["final_state"]["registers"]["R3"] == 30
+
+
+def test_simulate_accepts_the_load_use_stall_switch(client, example_code):
+    response = client.post(
+        "/api/simulate",
+        json={"code": example_code("load_use.asm"), "load_use_stall": False},
+    )
+    body = response.json()
+    assert response.status_code == 200
+    assert body["stall_count"] == 0
+    assert body["final_state"]["registers"]["R3"] == 0
+
+
+def test_every_cycle_has_branch_and_flushed_fields(client):
+    body = _simulate(client, SIMPLE_PROGRAM)
+    for cycle in body["history"]:
+        assert "branch" in cycle and cycle["branch"] is None
+        assert cycle["flushed"] == []
+
+
+def test_branch_cycle_exposes_branch_and_flushed(client, example_code):
+    body = _simulate(client, example_code("branches.asm"))
+    cycle = body["history"][6]
+    assert cycle["branch"] == {
+        "instruction_id": 4,
+        "text": "BNE R1, R0, 2",
+        "taken": True,
+        "target": 2,
+    }
+    assert cycle["flushed"] == [
+        {"stage": "ID", "instruction_id": 5, "text": "ADDI R3, R2, 0"}
+    ]
+
+
+def test_upload_accepts_option_query_params(client, example_code):
+    content = example_code("basic.asm").encode("utf-8")
+    response = client.post(
+        "/api/simulate/upload?forwarding=false",
+        files={"file": ("basic.asm", content, "application/octet-stream")},
+    )
+    body = response.json()
+    assert response.status_code == 200
+    assert body["total_cycles"] == 9
+    assert body["forward_count"] == 0
+
+
+# ---------------------------------------------------------------------------
 # 9. Every cycle carries forwards[] (even when empty)
 # ---------------------------------------------------------------------------
 def test_every_cycle_has_a_forwards_list(client):
@@ -457,7 +518,7 @@ def test_service_normalizes_a_runner_result(monkeypatch):
     monkeypatch.setattr(
         service,
         "_run_simulation",
-        lambda instructions: Result(
+        lambda instructions, **kwargs: Result(
             2, history, {"registers": {"R1": 7}, "memory": {4: 7}}
         ),
     )
@@ -485,7 +546,7 @@ def test_service_normalizes_a_runner_result(monkeypatch):
 def test_service_reports_runner_errors_with_the_source_line(monkeypatch):
     from app.core.errors import SimulationError
 
-    def boom(instructions):
+    def boom(instructions, **kwargs):
         raise SimulationError(
             "Unaligned memory address: 2 (must be a multiple of 4)",
             instruction=instructions[1],
@@ -501,7 +562,7 @@ def test_service_reports_runner_errors_with_the_source_line(monkeypatch):
 
 
 def test_service_turns_unexpected_crashes_into_internal_errors(monkeypatch):
-    def boom(instructions):
+    def boom(instructions, **kwargs):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(service, "_run_simulation", boom)
@@ -518,7 +579,9 @@ def test_service_enforces_the_cycle_limit(monkeypatch):
         history = []
         final_state = {}
 
-    monkeypatch.setattr(service, "_run_simulation", lambda instructions: Result())
+    monkeypatch.setattr(
+        service, "_run_simulation", lambda instructions, **kwargs: Result()
+    )
     body = service.simulate_code("ADDI R1, R0, 1")
 
     assert body.success is False

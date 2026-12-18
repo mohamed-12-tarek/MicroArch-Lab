@@ -32,6 +32,31 @@ class SimulateRequest(BaseModel):
         description="Assembly source code. Comments with '#' or ';' are allowed.",
         examples=["ADDI R1, R0, 10\nADDI R2, R0, 20\nADD R3, R1, R2"],
     )
+    forwarding: bool = Field(
+        True,
+        description="Enable MEM/WB -> EX forwarding. Off: data hazards stall until WB.",
+    )
+    load_use_stall: bool = Field(
+        True,
+        description="Enable the load-use stall. Off: load-use pairs are not stalled (results may be wrong).",
+    )
+
+
+class BranchEventModel(BaseModel):
+    """A branch evaluated in EX during this cycle."""
+
+    instruction_id: int
+    text: str
+    taken: bool
+    target: Optional[int] = None
+
+
+class FlushedInstructionModel(BaseModel):
+    """An instruction squashed because the branch in EX was taken."""
+
+    stage: str
+    instruction_id: int
+    text: str
 
 
 class StageMap(BaseModel):
@@ -62,6 +87,13 @@ class CycleSnapshot(BaseModel):
     completed: int = Field(0, description="Instructions that reached WB so far")
     stall: Optional[StallModel] = Field(
         None, description="Set only on the cycle where the pipeline froze"
+    )
+    branch: Optional[BranchEventModel] = Field(
+        None, description="Set on the cycle where a branch is evaluated in EX"
+    )
+    flushed: List[FlushedInstructionModel] = Field(
+        default_factory=list,
+        description="Instructions squashed when a branch in EX is taken",
     )
 
 
