@@ -263,7 +263,7 @@ export function Simulator() {
 
         <footer className="app-footer">
           <span>Cycle-accurate model</span>
-          <code>total_cycles = instructions + 4 + stalls</code>
+          <code>total_cycles = executed + 4 + stalls + 2 × taken</code>
         </footer>
       </main>
     </>
