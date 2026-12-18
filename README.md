@@ -2,14 +2,16 @@
 
 <p align="center">
   <b>A cycle-accurate simulator for a 5-stage RISC pipeline</b><br>
-  <code>IF → ID → EX → MEM → WB</code> — with hazard detection, data forwarding, and a cycle-by-cycle timeline.
+  <code>IF → ID → EX → MEM → WB</code> — hazard detection, data forwarding, branch flushing,
+  per-cycle explanations, and an optional AI compiler verified by the simulator itself.
 </p>
 
 <p align="center">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-61DAFB?logo=react&logoColor=black">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-pytest%20%7C%20vitest-brightgreen">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-826%20backend%20%7C%2084%20frontend-brightgreen">
+  <img alt="Coverage" src="https://img.shields.io/badge/coverage-92%25-yellowgreen">
   <img alt="CI" src="https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white">
   <img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue">
 </p>
@@ -27,10 +29,20 @@ You write (or upload) a small assembly program, and the simulator returns **one 
 
 - which instruction sits in each pipeline stage,
 - every value that was **forwarded** between stages,
-- when and why the pipeline **stalled** (load-use hazard),
+- when and why the pipeline **stalled** (load-use hazard) or **flushed** (taken branch),
 - the state of all **32 registers** and the **data memory**.
 
-The React front end turns that data into a pipeline timeline table. The back end does all the processor logic; the UI is display-only.
+The React front end renders that data as a pipeline timeline, a cycle explanation card, and live register and memory viewers.
+The back end owns all processor logic; the UI is display-only.
+
+## Highlights
+
+- **17 instruction mnemonics** — ALU, shifts, loads/stores, conditional branches, `NOP`, plus labels and `.data` / `.word` directives.
+- **Pipeline switches** — toggle **Forwarding** and **Load-use stall** live to expose the hidden timing rules in class.
+- **"Why this cycle?"** — every cycle explains its stalls, forwarded operands, branch decisions, flushes and write-backs.
+- **Optional AI compiler** — turns one Python or C function into assembly for this ISA, then checks it against the real parser, simulator and sandboxed original code.
+- **Deterministic core** — pure Python engine, one immutable snapshot per cycle, shared response contract between backend and frontend.
+- **Verified hard** — 826 backend tests, 84 frontend tests, 11 hand-checked golden programs, 200 seeded random programs compared with a reference interpreter, and 92% statement coverage.
 
 ## Interface
 
@@ -39,6 +51,11 @@ The React front end turns that data into a pipeline timeline table. The back end
 The UI uses a warm "engineering paper" palette: burgundy ink for primary
 actions, orange for the active cycle and focus states, and green for forwarded
 values and freshly written registers.
+
+| Pipeline timeline | Registers and memory |
+|---|---|
+| ![Pipeline timeline](docs/screenshots/pipeline-timeline.png) | ![Registers](docs/screenshots/registers.png) |
+| ![Simulator overview](docs/screenshots/simulator-overview.png) | ![Memory](docs/screenshots/memory.png) |
 
 > **In a hurry?** Jump to [How to run it](#how-to-run-it) — it is two terminals and two commands.
 
@@ -113,7 +130,9 @@ Vite prints the URL — open <http://localhost:5173>.
 3. Use **Back / Play / Pause / Step**, or click a cell in the timeline, to move
    between cycles. The pipeline diagram, the 32 registers and the data memory
    follow the selected cycle.
-4. Every invalid line (e.g. `MULT`) shows up in the error panel with its line
+4. Read the **Why this cycle?** card to see which rule fired (forwarding, load-use
+   stall, branch flush, write-back).
+5. Every invalid line (e.g. `MULT`) shows up in the error panel with its line
    number, and nothing is simulated.
 
 ### Ports at a glance
@@ -180,6 +199,7 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 | The UI says *Server connection failed or invalid request* | The back end is not running, or it is on a different port. Start terminal 1 first. |
 | `ModuleNotFoundError: No module named 'app'` | `uvicorn` was started outside `backend/`. `cd backend` first. |
 | `npm error` about a missing `node_modules` | Run `npm install` in `frontend/`. |
+| AI Compiler answers `503` | No LLM key is configured. The simulator works normally; see [AI Compiler](#ai-compiler). |
 
 ## Features
 
@@ -188,11 +208,14 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 - **Load-use hazard detection** — a single-cycle stall (bubble inserted into EX) when an instruction reads the destination of a `LW` still in EX.
 - **Pipeline switches** — turn **Forwarding** off to see data-hazard stalls until WB, or turn **Load-use stall** off to see why the hazard check is needed (the result becomes wrong).
 - **Cycle explanation** — a *Why this cycle?* card explains the selected cycle: stalls, forwarded values, branch decisions and flushed instructions, register write-backs and memory writes.
+- **Branch support** — `BEQ` `BNE` `BLT` `BGE` with labels or instruction indexes; a taken branch flushes IF/ID and costs two cycles.
+- **Extended ISA** — `XOR`, `XORI`, shifts (`SLL`, `SRL`, `SRA`), `.text` / `.data` sections, `.word` initial data and data labels.
 - **Clear error reporting** — *every* invalid line is collected and returned with its line number, not just the first one.
 - **`.asm` file upload** or direct code input through the REST API.
 - **Interactive API docs** (Swagger UI) at `/docs`.
-- **AI Compiler (optional)** — paste a Python or C function, get assembly for this ISA, checked by the simulator itself. See [AI Compiler](#ai-compiler).
-- **Tested** — unit tests per component, golden-program tests, API and end-to-end tests; CI on every push.
+- **AI Compiler (optional)** — paste a Python or C function, get assembly for this ISA, checked by the simulator itself. Supports Gemini, Groq and NVIDIA NIM. See [AI Compiler](#ai-compiler).
+- **Safe live demos** — mock fixtures with a contract test, 11 reference examples, and a documented five-minute demo script.
+- **Tested** — unit tests per component, golden-program tests, 200-program reference comparison, API and end-to-end tests; CI on every push.
 
 ## Supported ISA
 
@@ -206,11 +229,11 @@ curl -X POST http://127.0.0.1:8000/api/simulate/upload -F "file=@examples/basic.
 | Branch | `BEQ` `BNE` `BLT` `BGE` | `BNE R1, R0, loop` |
 | No-op | `NOP` | `NOP` |
 
-- 32 registers `R0`–`R31`; `R0` is hard-wired to `0`.
+- 17 instruction mnemonics, 32 registers `R0`–`R31`; `R0` is hard-wired to `0`.
 - Immediates: `-32768 … 32767` (decimal or `0x` hex).
 - Shift amounts are immediates in `0 … 31`; `SLL` shifts left (32-bit wrap), `SRL` is logical (unsigned), `SRA` is arithmetic (sign-preserving).
 - 32-bit signed wrap-around arithmetic.
-- Data memory: word-aligned addresses `0 … 4092`; unwritten words read as `0`.
+- Data memory: 1024 words, word-aligned addresses `0 … 4092`; unwritten words read as `0`.
 - Comments start with `#` or `;`. Max 200 instructions per program.
 - Labels (`loop:`) name the next instruction. A branch target is a label or a 0-based instruction index; `instruction_count` means "leave the program".
 - `.text` / `.data` sections: `.word v1, v2, …` in `.data` initialises consecutive memory words before the first cycle, and a data label names that word's byte address (`LW R1, values(R0)`).
@@ -270,9 +293,13 @@ backend/
     simulator/                pipeline state, cycle engine, history
     ai/                       AI Compiler (LLM + sandbox + verification), on top of the core
   tests/                      one test module per component + golden programs
-docs/                         architecture, API contract, ISA spec, test plan/report
-examples/                     reference .asm programs (incl. two error cases)
+docs/                         architecture, API contract, ISA spec, test plan/report,
+                              demo guide, Arabic guide, technical report, screenshots
+examples/                     11 reference .asm programs (incl. two error cases)
 frontend/src/                 React components, hooks, API client, mock fixtures
+microarch-lab-technical-report.pdf      Final technical report (25 pages)
+microarch-lab-presentation-complete.pptx Final presentation (35 slides)
+microarch-lab-team-roadmap.pdf          Team cards and project roadmap
 ```
 
 ## API
@@ -291,7 +318,7 @@ Full schema: [`docs/api-contract.md`](docs/api-contract.md).
 
 ## AI Compiler
 
-Paste one Python or C function; the backend asks an LLM (Gemini or Groq free tier) for assembly in **this** ISA, then checks the result with the real parser and simulator. The core simulator and parser are untouched and stay deterministic; the AI only runs on top of them.
+Paste one Python or C function; the backend asks an LLM (Gemini, Groq or NVIDIA NIM) for assembly in **this** ISA, then checks the result with the real parser and simulator. The core simulator and parser are untouched and stay deterministic; the AI only runs on top of them.
 
 ```text
 code ──▶ pre-check ──▶ LLM translate ──▶ parser ──(errors back to the LLM, ≤ 3 repairs)──▶
@@ -299,7 +326,7 @@ code ──▶ pre-check ──▶ LLM translate ──▶ parser ──(errors 
       ──▶ reorder to remove load-use stalls (dependence-checked) ──▶ re-verify ──▶ result
 ```
 
-The result has the final assembly, cycles and stalls before / after, a short explanation of each hazard, and `verification: passed | failed | unverified`. **Assembly that fails verification is never returned.** Full schema: [`docs/api-contract.md` §8](docs/api-contract.md).
+The result has the final assembly, cycles and stalls before / after, a short explanation of each hazard, and `verification: passed | failed | unverified`. **Assembly that fails verification is never returned.** Rate-limited responses are retried with backoff. Full schema: [`docs/api-contract.md` §8](docs/api-contract.md).
 
 ### Configure (never commit keys)
 
@@ -312,8 +339,8 @@ cp backend/.env.example backend/.env   # then fill in the values
 Or set the variables in the environment (they win over `.env`):
 
 ```bash
-export MICROARCH_LLM_PROVIDER=gemini        # or: groq, nvidia
-export GEMINI_API_KEY=...                   # or GROQ_API_KEY=... / NVIDIA_API_KEY=...
+export MICROARCH_LLM_PROVIDER=nvidia        # or: gemini, groq
+export NVIDIA_API_KEY=...                   # or GEMINI_API_KEY=... / GROQ_API_KEY=...
 export MICROARCH_LLM_MODEL=<model id>       # required; model names and free-tier access change often
 ```
 
@@ -364,29 +391,61 @@ C is verified by compiling it with `gcc`/`cc` on the server. If there is no comp
 Each example starts with a `# expected:` comment, and the whole set is checked
 against `backend/tests/golden/expected_results.json` on every test run.
 
+## Quality and verification
+
+| Check | Result |
+|---|---|
+| Backend test suite (`pytest`) | **826 passed**, 1 skipped (POSIX-only limit test on Windows), 0 failed |
+| Frontend test suite (`vitest`) | **84 passed** in 16 files, 0 failed |
+| Hand-checked golden programs | **11** examples, all matching hand-computed cycles, stalls, forwards and final state |
+| Random-program comparison | **200 / 200** seeded programs match a sequential reference interpreter |
+| Statement coverage | **92%** (996 statements, 75 missed) |
+| Integration defects found and fixed | **10** |
+
+Full details: [`docs/test-report.md`](docs/test-report.md) and [`docs/test-plan.md`](docs/test-plan.md).
+
+## Team
+
+| Member | Role |
+|---|---|
+| Mohamed Tarek Ali Abd El-Azim | Team lead · backend API and integration · AI compiler · extended ISA · pipeline switches · cycle explanation · technical report, presentation and documentation |
+| Mahmoud Tarek Hassan Abbas | Parser and instruction model |
+| Ahmed Tharwat Salah Mohamed Mostafa | Processor components: ALU, registers, memory, control unit |
+| Wateen Waleed Mohamed Bari Abd El-Fattah | Pipeline engine: state, cycle engine, stalls and errors |
+| Islam Osama El-Sayed Mohamed | Hazard unit, history recorder, runner, golden and random verification |
+| Ahmed Abdel-Fattah Abdel-Sadek Ibrahim El-Mallah | Visualization: timeline, pipeline diagram, register and memory viewers |
+| Mohamed Ahmed Mohamed Zakaria Abu El-Anin | React interface: editor, upload, error panel, API client, simulator page |
+
 ## Project status
 
-This repository is under active development.
+**Complete** — final version delivered for the Computer Organization term project, December 2026.
 
 - [x] Assembly parser with full error collection
 - [x] Instruction model, ALU, register file, data memory, control unit
 - [x] Cycle engine and pipeline state
 - [x] Hazard unit (load-use detection, forwarding resolution)
+- [x] Extended ISA: `XOR` / `XORI`, shifts, branches with labels, `.data` / `.word` directives
+- [x] Pipeline option switches (forwarding and load-use stall)
+- [x] Per-cycle explanation ("Why this cycle?")
 - [x] REST API, schemas, file upload, CI workflow
 - [x] Front-end components (editor, pipeline diagram, register/memory viewers, controls, error panel)
 - [x] Pipeline runner `run_simulation` (`backend/app/core/pipeline.py`)
 - [x] Simulation history recorder (`backend/app/simulator/history.py`)
-- [x] Golden expected results (`tests/golden/expected_results.json`)
-- [x] Front-end page wiring (`Simulator.jsx` renders the real M6 components)
-- [x] ISA specification ([`docs/isa-spec.md`](docs/isa-spec.md))
+- [x] Golden expected results and 200-program reference comparison
+- [x] Front-end page wiring (`Simulator.jsx` renders the real components)
+- [x] Optional AI Compiler with simulator verification and three LLM providers
+- [x] Technical report, presentation, team/roadmap sheet and demo guide
 
 ## Documentation
 
+- [Technical report (PDF)](microarch-lab-technical-report.pdf) · [source Markdown](docs/technical-report-final.md)
+- [Presentation (PPTX)](microarch-lab-presentation-complete.pptx)
+- [Team and roadmap (PDF)](microarch-lab-team-roadmap.pdf)
+- [Demo guide](docs/demo-guide.md) · [Arabic project guide](docs/project-guide-ar.md) ([PDF](docs/project-guide-ar.pdf))
 - [Architecture](docs/architecture.md)
 - [API contract](docs/api-contract.md)
 - [ISA specification](docs/isa-spec.md)
 - [Test plan](docs/test-plan.md) · [Test report](docs/test-report.md)
-- [Technical report](docs/technical-report.md)
 
 ## Contributing
 
@@ -398,4 +457,3 @@ This repository is under active development.
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
-
