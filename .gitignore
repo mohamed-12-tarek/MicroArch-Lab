@@ -37,10 +37,6 @@ Thumbs.db
 # Logs
 *.log
 
-# Local tool and chat artifacts
-.cloud-attachments/
-.freebuff/
-
 # Personal / temporary folders
 New folder/
 .build/
