@@ -15,9 +15,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _DOCS = _REPO_ROOT / "docs" / "isa-spec.md"
 _EXAMPLES = _REPO_ROOT / "examples"
 
-_FALLBACK_ISA = """Instructions: ADD/SUB/AND/OR rd, rs1, rs2 ; ADDI rd, rs1, imm (-32768..32767) ;
-LW rd, imm(rs1) ; SW rs2, imm(rs1) ; NOP. Registers R0..R31 (R0 is always 0). 32-bit wrap-around.
-Data memory: word addresses 0..4092, multiples of 4. No branches, no jumps, no labels."""
+_FALLBACK_ISA = """Instructions: ADD/SUB/AND/OR/XOR rd, rs1, rs2 ; ADDI/XORI rd, rs1, imm (-32768..32767) ;
+SLL/SRL/SRA rd, rs1, shamt (0..31) ; LW rd, imm(rs1) ; SW rs2, imm(rs1) ;
+BEQ/BNE/BLT/BGE rs1, rs2, target ; NOP. Registers R0..R31 (R0 is always 0). 32-bit wrap-around.
+Data memory: word addresses 0..4092, multiples of 4. Labels name an instruction or a data address."""
 
 
 def _read(path: Path, fallback: str) -> str:

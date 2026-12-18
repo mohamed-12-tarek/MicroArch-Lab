@@ -25,7 +25,7 @@ Base URL in development: `http://127.0.0.1:8000` · interactive docs: `/docs`
   "status": "ok",
   "version": "1.0.0",
   "engine": "real",
-  "endpoints": ["/api/health", "/api/simulate", "/api/simulate/upload"]
+  "endpoints": ["/api/health", "/api/simulate", "/api/simulate/upload", "/api/ai/compile"]
 }
 ```
 
@@ -322,7 +322,7 @@ from the engine so the response carries the source line. Never let a raw
 **Hazard unit:** `detect_hazard(id_instruction, ex_instruction)` currently
 returns `(should_stall, message)` and `resolve_forwarding(ex, mem, wb)` returns
 `{register: {"from_stage": ..., "from_instruction": ...}}`. M4 must consume that
-shape (see `docs/architecture.md` §Known mismatches).
+shape (see `docs/architecture.md` §Known integration points to watch).
 
 ---
 
@@ -413,7 +413,7 @@ Secrets live in the environment only; they are never returned, logged or committ
 
 | Variable | Notes |
 |---|---|
-| `MICROARCH_LLM_PROVIDER` | `gemini` or `groq` |
+| `MICROARCH_LLM_PROVIDER` | `gemini`, `groq` or `nvidia` (NVIDIA NIM, OpenAI-compatible) |
 | `MICROARCH_LLM_MODEL` | required; model names change often, so there is no default |
-| `GEMINI_API_KEY` / `GROQ_API_KEY` | for the chosen provider |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` / `NVIDIA_API_KEY` | for the chosen provider |
 | `MICROARCH_LLM_TIMEOUT` | seconds per LLM call, default 60 |

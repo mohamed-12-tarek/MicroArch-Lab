@@ -1,4 +1,4 @@
-"""HTTP routes: the three endpoints agreed in ``docs/api-contract.md``.
+"""HTTP routes: the three simulation endpoints in ``docs/api-contract.md``.
 
 Owner: M1.  Routes only translate HTTP <-> service calls; every rule lives in
 :mod:`app.api.service` so it can be tested without a web server.

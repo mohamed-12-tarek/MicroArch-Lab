@@ -19,6 +19,7 @@ Message = Dict[str, str]  # {"role": "user" | "assistant", "content": "..."}
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 
 # Free tiers rate-limit tokens per minute, and one translation prompt is large.
 # Waiting a few seconds is much better than failing the whole compile.
@@ -57,7 +58,8 @@ class _HttpClient:
                     _redact(f"Could not reach the LLM provider: {type(exc).__name__}", secret)
                 ) from exc
 
-            if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
+            # 429 = rate limited, 503 = provider overloaded (e.g. NVIDIA NIM queue full).
+            if response.status_code not in (429, 503) or attempt == RATE_LIMIT_RETRIES:
                 break
             delay = RATE_LIMIT_BASE_DELAY_S * (attempt + 1)
             retry_after = response.headers.get("retry-after", "").strip()
@@ -107,7 +109,12 @@ class GeminiClient(_HttpClient):
         return text
 
 
-class GroqClient(_HttpClient):
+class _OpenAICompatibleClient(_HttpClient):
+    """Client for providers with an OpenAI-style /chat/completions API."""
+
+    url = ""
+    label = "LLM"
+
     def complete(self, system: str, messages: Sequence[Message]) -> str:
         body = {
             "model": self._settings.model,
@@ -115,7 +122,7 @@ class GroqClient(_HttpClient):
             "messages": [{"role": "system", "content": system}, *messages],
         }
         data = self._post(
-            GROQ_URL,
+            self.url,
             {
                 "Authorization": f"Bearer {self._settings.api_key}",
                 "Content-Type": "application/json",
@@ -125,10 +132,20 @@ class GroqClient(_HttpClient):
         try:
             text = data["choices"][0]["message"]["content"] or ""
         except (KeyError, IndexError, TypeError) as exc:
-            raise LLMUpstreamError("Groq returned no usable choice.") from exc
+            raise LLMUpstreamError(f"{self.label} returned no usable choice.") from exc
         if not text.strip():
-            raise LLMUpstreamError("Groq returned an empty answer.")
+            raise LLMUpstreamError(f"{self.label} returned an empty answer.")
         return text
+
+
+class GroqClient(_OpenAICompatibleClient):
+    url = GROQ_URL
+    label = "Groq"
+
+
+class NvidiaClient(_OpenAICompatibleClient):
+    url = NVIDIA_URL
+    label = "NVIDIA"
 
 
 def build_llm_client(
@@ -136,7 +153,11 @@ def build_llm_client(
 ) -> LLMClient:
     if settings.provider == "gemini":
         return GeminiClient(settings, http_client)
-    return GroqClient(settings, http_client)
+    if settings.provider == "groq":
+        return GroqClient(settings, http_client)
+    if settings.provider == "nvidia":
+        return NvidiaClient(settings, http_client)
+    raise LLMUpstreamError(f"Unsupported LLM provider: {settings.provider}")
 
 
 class LazyLLMClient:

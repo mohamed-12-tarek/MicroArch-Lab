@@ -86,7 +86,7 @@ Wait for `Application startup complete.`, then check:
 - Health check → <http://127.0.0.1:8000/api/health>
 
 ```json
-{"status": "ok", "version": "1.0.0", "engine": "real", "endpoints": ["/api/health", "/api/simulate", "/api/simulate/upload"]}
+{"status": "ok", "version": "1.0.0", "engine": "real", "endpoints": ["/api/health", "/api/simulate", "/api/simulate/upload", "/api/ai/compile"]}
 ```
 
 `engine` is `real` when the pipeline runner is loaded. If it reports
@@ -312,8 +312,8 @@ cp backend/.env.example backend/.env   # then fill in the values
 Or set the variables in the environment (they win over `.env`):
 
 ```bash
-export MICROARCH_LLM_PROVIDER=gemini        # or: groq
-export GEMINI_API_KEY=...                   # or GROQ_API_KEY=...
+export MICROARCH_LLM_PROVIDER=gemini        # or: groq, nvidia
+export GEMINI_API_KEY=...                   # or GROQ_API_KEY=... / NVIDIA_API_KEY=...
 export MICROARCH_LLM_MODEL=<model id>       # required; model names and free-tier access change often
 ```
 
@@ -386,6 +386,7 @@ This repository is under active development.
 - [API contract](docs/api-contract.md)
 - [ISA specification](docs/isa-spec.md)
 - [Test plan](docs/test-plan.md) · [Test report](docs/test-report.md)
+- [Technical report](docs/technical-report.md)
 
 ## Contributing
 
