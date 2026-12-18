@@ -13,7 +13,8 @@ SECRET = "sk-super-secret-123"
 
 def settings(provider="gemini"):
     return load_llm_settings({"MICROARCH_LLM_PROVIDER": provider, "MICROARCH_LLM_MODEL": "m-1",
-                              "GEMINI_API_KEY": SECRET, "GROQ_API_KEY": SECRET})
+                              "GEMINI_API_KEY": SECRET, "GROQ_API_KEY": SECRET,
+                              "NVIDIA_API_KEY": SECRET})
 
 
 def client_with(handler, provider="gemini"):
@@ -26,6 +27,7 @@ def client_with(handler, provider="gemini"):
     ({"MICROARCH_LLM_PROVIDER": "openai"}, "MICROARCH_LLM_PROVIDER"),
     ({"MICROARCH_LLM_PROVIDER": "gemini"}, "GEMINI_API_KEY"),
     ({"MICROARCH_LLM_PROVIDER": "groq", "GROQ_API_KEY": "k"}, "MICROARCH_LLM_MODEL"),
+    ({"MICROARCH_LLM_PROVIDER": "nvidia", "MICROARCH_LLM_MODEL": "m"}, "NVIDIA_API_KEY"),
 ])
 def test_missing_configuration_is_reported(env, needle):
     with pytest.raises(LLMNotConfiguredError, match=needle):
@@ -61,6 +63,35 @@ def test_groq_request_shape():
     assert seen["auth"] == f"Bearer {SECRET}" and b'"system"' in seen["body"]
 
 
+def test_nvidia_request_shape():
+    seen = {}
+
+    def handler(request: httpx.Request):
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("authorization")
+        seen["body"] = request.read()
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    assert client_with(handler, "nvidia").complete("sys", [{"role": "user", "content": "hi"}]) == "ok"
+    assert seen["url"] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert seen["auth"] == f"Bearer {SECRET}"
+    assert b'"model":"m-1"' in seen["body"] and b'"system"' in seen["body"]
+
+
+def test_overloaded_503_is_retried(monkeypatch):
+    calls = {"count": 0}
+
+    def handler(request: httpx.Request):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return httpx.Response(503, json={"type": "Overloaded"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    monkeypatch.setattr("app.ai.llm_client.time.sleep", lambda seconds: None)
+    assert client_with(handler, "nvidia").complete("sys", [{"role": "user", "content": "hi"}]) == "ok"
+    assert calls["count"] == 2
+
+
 def test_rate_limit_is_retried(monkeypatch):
     calls = {"count": 0}
 
@@ -75,7 +106,7 @@ def test_rate_limit_is_retried(monkeypatch):
     assert calls["count"] == 2
 
 
-@pytest.mark.parametrize("provider", ["gemini", "groq"])
+@pytest.mark.parametrize("provider", ["gemini", "groq", "nvidia"])
 def test_http_errors_never_leak_the_key(provider):
     handler = lambda request: httpx.Response(401, text=f"bad key {SECRET}")
     with pytest.raises(LLMUpstreamError) as info:
@@ -83,7 +114,7 @@ def test_http_errors_never_leak_the_key(provider):
     assert "401" in str(info.value) and SECRET not in str(info.value)
 
 
-@pytest.mark.parametrize("provider,payload", [("gemini", {"candidates": []}), ("groq", {"choices": []}), ("gemini", {"candidates": [{"content": {"parts": [{"text": " "}]}}]})])
+@pytest.mark.parametrize("provider,payload", [("gemini", {"candidates": []}), ("groq", {"choices": []}), ("nvidia", {"choices": []}), ("gemini", {"candidates": [{"content": {"parts": [{"text": " "}]}}]})])
 def test_empty_or_malformed_answers_are_errors(provider, payload):
     handler = lambda request: httpx.Response(200, json=payload)
     with pytest.raises(LLMUpstreamError):

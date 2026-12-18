@@ -1,8 +1,8 @@
 # owner: AI
 """Reordering to remove load-use stalls, with a deterministic safety net.
 
-The ISA has no branches, so a program is straight-line code and "can these two
-instructions swap?" reduces to data dependences:
+Reordering is only attempted for straight-line programs (no branches), so "can
+these two instructions swap?" reduces to data dependences:
 
 * RAW / WAR / WAW on registers (``R0`` never counts: it reads 0 and ignores writes)
 * memory: two accesses conflict when at least one is a ``SW`` and they may

@@ -5,10 +5,11 @@ Secrets are read from the environment. For local development they can also be
 put in ``backend/.env`` (gitignored), which is loaded once at import time.
 Nothing here is ever logged, returned in a response, or written to disk.
 
-    MICROARCH_LLM_PROVIDER   gemini | groq
+    MICROARCH_LLM_PROVIDER   gemini | groq | nvidia
     MICROARCH_LLM_MODEL      model id (required: model names change often)
     GEMINI_API_KEY           when provider = gemini
     GROQ_API_KEY             when provider = groq
+    NVIDIA_API_KEY           when provider = nvidia (NVIDIA NIM, OpenAI-compatible)
     MICROARCH_LLM_TIMEOUT    seconds per LLM call (default 60)
 """
 
@@ -40,8 +41,12 @@ SANDBOX_TIMEOUT_S = 5
 SANDBOX_MEMORY_MB = 256
 COMPILE_TIMEOUT_S = 20
 
-PROVIDERS = ("gemini", "groq")
-KEY_VARS = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY"}
+PROVIDERS = ("gemini", "groq", "nvidia")
+KEY_VARS = {
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "nvidia": "NVIDIA_API_KEY",
+}
 
 
 @dataclass(frozen=True)

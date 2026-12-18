@@ -74,8 +74,8 @@ export function AiCompilerPanel({ onRunAssembly }) {
         <p className="run-panel__eyebrow">AI Compiler</p>
         <h2 className="run-panel__title">Compile code to assembly</h2>
         <p className="ai-panel__lead">
-          One Python or C function. Loops need constant bounds (they are unrolled); there is no
-          multiply, divide, if or while on this ISA.
+          One Python or C function. For loops need constant bounds (they are unrolled); if/else and
+          while become branches. There is no multiply or divide on this ISA.
         </p>
 
         <div className="ai-panel__field">

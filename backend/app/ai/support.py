@@ -1,8 +1,9 @@
 # owner: AI
 """Pre-checks: is this source inside what the ISA can express?
 
-The ISA has no branch, compare, shift or multiply instructions, so the supported
-subset is small. We reject everything else *before* calling the LLM, with a
+The ISA has no multiply or divide instructions and cannot combine conditions
+with and/or, so the supported subset is small. We reject everything else
+*before* calling the LLM, with a
 message that says what is supported, instead of letting the model guess.
 
 The same module extracts the function signature (parameter names and whether
@@ -257,7 +258,7 @@ def analyze_python(source: str) -> Signature:
             if isinstance(node.func, ast.Name) and node.func.id == func.name:
                 raise UnsupportedConstruct(
                     f"Recursion ({_line(node)}) is not supported",
-                    "The ISA has no call or branch instructions.",
+                    "The ISA has no call instructions.",
                 )
             if id(node) not in range_calls:
                 raise UnsupportedConstruct(
@@ -508,7 +509,7 @@ def analyze_c(source: str) -> Signature:
             raise UnsupportedConstruct("Floating point and member access are not supported")
         if re.fullmatch(r"[A-Za-z_]\w*", tok):
             if tok == name and nxt == "(":
-                raise UnsupportedConstruct("Recursion is not supported", "The ISA has no call or branch instructions.")
+                raise UnsupportedConstruct("Recursion is not supported", "The ISA has no call instructions.")
             if nxt == "(" and tok not in ("return", "__for__", "if", "while"):
                 raise UnsupportedConstruct(f"Function call `{tok}(...)` is not supported")
             if tok not in known:
